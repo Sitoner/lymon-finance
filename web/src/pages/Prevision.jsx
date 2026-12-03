@@ -73,6 +73,7 @@ export default function Prevision({ datos, recargar, avisar }) {
             ayuda="por local nuevo" />
           <div className="row" style={{ justifyContent: 'space-between', alignSelf: 'center' }}>
             <div>
+              {pv.base.mrrInicio != null && <div>Ingreso recurrente (MRR) de {fMesLargo(pv.base.mesMrrInicio).toLowerCase()}: <b>{fEur(pv.base.mrrInicio)}</b> <span className="muted">sin IVA, el de «Ingresos y MRR»</span></div>}
               <div>Locales pagando hoy: <b>{pv.base.localesHoy != null ? fNum(pv.base.localesHoy) : fNum(s.restaurantes)}</b></div>
               <div className="kpi-foot" style={{ marginTop: 0 }}>
                 {pv.base.ticketReal != null
@@ -87,6 +88,16 @@ export default function Prevision({ datos, recargar, avisar }) {
           </div>
         </div>
       </div>
+
+      {(pv.base.mesesSinLocal || []).length > 0 && (
+        <div className="alert warn"><div>
+          <b>Facturas recurrentes sin el nombre del local en {pv.base.mesesSinLocal.map((m) => fMesLargo(m).toLowerCase()).join(', ')}</b>
+          Sin él no se pueden contar los locales de ese mes, y el ingreso medio por local sale de {fMesLargo(pv.base.mesLocales || '').toLowerCase()}. Corrige el concepto de esas facturas en Facturas.
+        </div></div>
+      )}
+      {sim.filas.some((f) => f.real) && (
+        <div className="kpi-foot">{sim.filas.filter((f) => f.real).map((f) => nombreMes(f.mes)).join(', ')}: ya facturado, se usan las facturas reales en vez de los controles.</div>
+      )}
 
       <GastoPrevisto gastos={s.gastos || []} socios={s.socios || []} conceptos={pv.gastosTipo || []} meses={mesesFuturos}
         onGastos={(gastos) => cambiar({ gastos })} onSocios={(socios) => cambiar({ socios })} primero={primero} />
@@ -185,8 +196,8 @@ export default function Prevision({ datos, recargar, avisar }) {
             <tbody>
               {sim.filas.map((f) => (
                 <tr key={f.mes}>
-                  <td>{nombreMes(f.mes)}</td>
-                  <td className="n">{fNum(Math.round(f.restaurantesInicio))} <span className="muted">({f.vendidos} vendidos · +{fNum(f.nuevos)} empiezan a pagar{f.bajas ? ` · −${f.bajas} bajas` : ''})</span></td>
+                  <td>{nombreMes(f.mes)}{f.real && <div className="muted" style={{ fontSize: 12 }}>facturado</div>}</td>
+                  <td className="n">{fNum(Math.round(f.restaurantesInicio))} <span className="muted">{f.real ? `(${f.vendidos} puestas en marcha facturadas)` : `(${f.vendidos} vendidos · +${fNum(f.nuevos)} empiezan a pagar${f.bajas ? ` · −${f.bajas} bajas` : ''})`}</span></td>
                   <td className="n">{fEur(f.recurrente)}</td>
                   <td className="n">{fEur(f.puntual)}</td>
                   <td className="n">{fEur(f.gastosSinIva)}</td>

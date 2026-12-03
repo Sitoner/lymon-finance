@@ -15,10 +15,10 @@ export function ajusteActivo(a, mes) {
 
 // Locales que empiezan a pagar cuota en el mes k: los vendidos d = semanas/4,345 meses antes.
 // Con d = n + f, de las ventas de cada mes una parte (1 − f) arranca n meses después y el resto (f), n + 1 meses después.
-function empiezanAPagar(k, vendidos, ritmoAntes, semanas) {
+// ventas(j): locales vendidos en el mes j de la simulación (antes del primero, al ritmo real reciente)
+function empiezanAPagar(k, ventas, semanas) {
   const d = Math.max(0, semanas) / 4.345;
   const n = Math.floor(d), f = d - n;
-  const ventas = (j) => (j < 0 ? ritmoAntes : vendidos);
   return ventas(k - n) * (1 - f) + ventas(k - n - 1) * f;
 }
 
@@ -66,6 +66,17 @@ export function simular(s, base) {
   // Locales e ingreso medio por local: los reales (base) si los hay; si no, los supuestos guardados
   let restaurantes = Number(base.localesHoy ?? s.restaurantes) || 0;
   const ticket = Number(base.ticketReal ?? s.ticketMedio) || 0;
+  // Ingreso recurrente (MRR, sin IVA): arranca del MRR real del último mes real. En los meses ya facturados se usan
+  // las facturas reales; en el resto, el MRR del mes anterior + los locales que empiezan a pagar − las bajas, a la media por local
+  const realMes = base.realMes || {};
+  let mrr = base.mrrInicio != null ? Number(base.mrrInicio) || 0 : restaurantes * ticket;
+  if (base.mrrInicio != null && ticket > 0) restaurantes = mrr / ticket;
+  const meses = Array.from({ length: Number(s.horizonte) || 12 }, (_, k) => sumarMeses(base.mesInicio, k));
+  const vendidosMes = (j) => {
+    if (j < 0) return Number(base.ritmoActual ?? s.nuevosMes) || 0;
+    const r = realMes[meses[j]];
+    return r ? Number(r.vendidos) || 0 : Number(s.nuevosMes) || 0;
+  };
   let caja = base.cajaInicial;
   // Impuesto de Sociedades: beneficio de cada año (el real hasta hoy + el margen previsto) al tipo elegido.
   // Se paga en julio del año siguiente (modelo 200), menos lo adelantado en los pagos a cuenta (modelo 202: 18 % de la
@@ -81,11 +92,13 @@ export function simular(s, base) {
     // («semanas» después de la venta). Las ventas se reparten a lo largo del mes, así que con 3 semanas
     // de una venta de octubre una parte empieza a pagar en octubre y el resto en noviembre.
     // Las ventas de antes de la simulación van al ritmo real reciente (base.ritmoActual).
-    const vendidos = Number(s.nuevosMes) || 0;
-    const nuevos = empiezanAPagar(k, vendidos, Number(base.ritmoActual ?? vendidos), Number(s.semanas ?? 4));
-    const pagando = restaurantes + nuevos;
-    const cuotas = conIvaVentas(pagando * ticket);
-    const puestas = conIvaVentas(vendidos * (Number(s.precioPuestaMarcha) || 0));
+    const real = realMes[mes];
+    const vendidos = vendidosMes(k);
+    const nuevos = real ? 0 : empiezanAPagar(k, vendidosMes, Number(s.semanas ?? 4));
+    const mrrMes = real ? Number(real.mrr) || 0 : mrr + nuevos * ticket;
+    const pagando = real ? (real.locales ?? (ticket > 0 ? mrrMes / ticket : restaurantes)) : restaurantes + nuevos;
+    const cuotas = conIvaVentas(mrrMes);
+    const puestas = conIvaVentas(real ? Number(real.puntual) || 0 : vendidos * (Number(s.precioPuestaMarcha) || 0));
     const activos = ajustes.filter((a) => ajusteActivo(a, mes));
     const ingresoExtra = activos.filter((a) => a.efecto === 'ingreso').reduce((x, a) => x + Number(a.importe || 0), 0);
     const gastoExtra = activos.filter((a) => a.efecto !== 'ingreso').reduce((x, a) => x + Number(a.importe || 0), 0);
@@ -136,13 +149,14 @@ export function simular(s, base) {
 
     const resultado = ingresos - gastos;
     caja += resultado - hacienda;
-    const bajas = Math.min(pagando, Number(s.bajasMes) || 0);
-    filas.push({ mes, restaurantesInicio: pagando, vendidos, nuevos, bajas, cuotas, puestas, ingresoExtra, gastoExtra, ingresos,
+    const bajas = real ? 0 : Math.min(pagando, Number(s.bajasMes) || 0); // en los meses facturados ya van en las facturas
+    filas.push({ mes, real: !!real, mrr: mrrMes, restaurantesInicio: pagando, vendidos, nuevos, bajas, cuotas, puestas, ingresoExtra, gastoExtra, ingresos,
       // Sin IVA (cada gasto con el IVA que le corresponde quitado), para la gráfica y la tabla
       recurrente: cuotas / (1 + ivaVentas / 100), puntual: puestas / (1 + ivaVentas / 100) + ingresoExtra,
       gastosSinIva: g.base + deSocios('costeReal'), gastos, generales, costeGenerales: g.base,
       socios: deSocios('banco'), costeSocios: deSocios('costeReal'), margen, resultado, hacienda, sociedades, caja, ajustes: activos.map((a) => a.concepto) });
     restaurantes = pagando - bajas;
+    mrr = Math.max(0, mrrMes - bajas * ticket);
   }
 
   const minimo = filas.reduce((m, f) => (f.caja < m.caja ? f : m), { caja: base.cajaInicial, mes: null });

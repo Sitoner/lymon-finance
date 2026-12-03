@@ -425,6 +425,24 @@ export async function prevision() {
     localesHoy,
     ticketReal,
     mesLocales: iLoc >= 0 ? ingSinIva.meses[iLoc] : null,
+    ...(() => {
+      // La simulación arranca del MRR real del último mes real (el de «Ingresos y MRR»), no de locales × media
+      const im = ingSinIva.meses || [];
+      let iM = im.indexOf(ultimoMesReal);
+      if (iM < 0) iM = im.filter((m) => m <= ultimoMesReal).length - 1;
+      // Meses ya cerrados (antes del actual) y ya facturados después del último mes real: se usan las facturas reales
+      const mesActual = new Date().toISOString().slice(0, 7);
+      const realMes = {};
+      im.forEach((m, i) => {
+        if (m >= mesInicio && m < mesActual && ingSinIva.mrr[i] > 0) {
+          realMes[m] = { mrr: ingSinIva.mrr[i], puntual: ingSinIva.puntual[i], vendidos: ingSinIva.puntualClientes[i], locales: ingSinIva.locales?.[i] ?? null };
+        }
+      });
+      // Meses recientes con facturas recurrentes sin el nombre del local en el concepto: no se pueden contar los locales
+      const sinLocal = im.map((m, i) => ((ingSinIva.locales?.[i] == null && ingSinIva.mrr[i] > 0) ? m : null))
+        .filter((m) => m && m > sumarMeses(ultimoMesReal, -4) && m < mesActual);
+      return { mrrInicio: iM >= 0 ? ingSinIva.mrr[iM] : null, mesMrrInicio: iM >= 0 ? im[iM] : null, realMes, mesesSinLocal: sinLocal };
+    })(),
     cajaInicial: historico.length ? historico[historico.length - 1].caja : 0,
     tipos: await tiposMedios(iva.movs),
     ivaMesesReales,
