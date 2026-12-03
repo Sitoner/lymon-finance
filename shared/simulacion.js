@@ -138,7 +138,9 @@ export function simular(s, base) {
     caja += resultado - hacienda;
     const bajas = Math.min(pagando, Number(s.bajasMes) || 0);
     filas.push({ mes, restaurantesInicio: pagando, vendidos, nuevos, bajas, cuotas, puestas, ingresoExtra, gastoExtra, ingresos,
-      recurrente: cuotas, puntual: puestas + ingresoExtra, gastos, generales, costeGenerales: g.base,
+      // Sin IVA (cada gasto con el IVA que le corresponde quitado), para la gráfica y la tabla
+      recurrente: cuotas / (1 + ivaVentas / 100), puntual: puestas / (1 + ivaVentas / 100) + ingresoExtra,
+      gastosSinIva: g.base + deSocios('costeReal'), gastos, generales, costeGenerales: g.base,
       socios: deSocios('banco'), costeSocios: deSocios('costeReal'), margen, resultado, hacienda, sociedades, caja, ajustes: activos.map((a) => a.concepto) });
     restaurantes = pagando - bajas;
   }

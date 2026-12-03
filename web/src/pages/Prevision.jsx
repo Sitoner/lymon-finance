@@ -42,7 +42,7 @@ export default function Prevision({ datos, recargar, avisar }) {
       mes: h.mes, ingresos: h.ingresos, recurrente: h.recurrente ?? h.ingresos, puntual: h.puntual ?? 0, gastos: h.gastos, cajaReal: h.caja,
       cajaPrev: i === historico.length - 1 ? h.caja : null, real: true,
     })),
-    ...sim.filas.map((f) => ({ mes: f.mes, ingresos: f.ingresos, recurrente: f.recurrente, puntual: f.puntual, gastos: f.gastos, margen: f.margen, cajaPrev: f.caja, hacienda: f.hacienda, sociedades: f.sociedades, real: false, ajustes: f.ajustes })),
+    ...sim.filas.map((f) => ({ mes: f.mes, ingresos: f.ingresos, recurrente: f.recurrente, puntual: f.puntual, gastos: f.gastosSinIva, margen: f.margen, cajaPrev: f.caja, hacienda: f.hacienda, sociedades: f.sociedades, real: false, ajustes: f.ajustes })),
   ];
   const mesesFuturos = sim.filas.map((f) => f.mes);
   const cColor = c['series-3'];
@@ -54,7 +54,7 @@ export default function Prevision({ datos, recargar, avisar }) {
       <div className="page-head">
         <div>
           <h1>Previsión</h1>
-          <div className="sub">Simulador de caja desde el último mes real ({nombreMes(pv.ultimoMesReal)}). Mueve los controles y mira cómo cambia. Los gastos se ponen tal cual salen del banco y los socios con su coste acordado; la app calcula el IVA y los pagos a Hacienda.</div>
+          <div className="sub">Simulador de caja desde el último mes real ({nombreMes(pv.ultimoMesReal)}). Mueve los controles y mira cómo cambia. Ingresos y gastos van sin IVA, cada gasto con el IVA que le corresponde quitado; la caja va con IVA porque es el banco, y la app calcula los pagos a Hacienda.</div>
         </div>
         <div className="seg">
           {[6, 12, 18, 24].map((h) => <button key={h} className={Number(s.horizonte) === h ? 'on' : ''} onClick={() => cambiar({ horizonte: h })}>{h} meses</button>)}
@@ -147,7 +147,7 @@ export default function Prevision({ datos, recargar, avisar }) {
             <span><i style={{ background: c['series-4'] }} />Ingreso puntual</span>
             <span><i style={{ background: c['series-2'] }} />Gastos</span>
             <span><i style={{ background: cColor, height: 3, borderRadius: 0 }} />Caja</span>
-            <span className="muted">· con IVA, como en el banco · más claro / discontinuo = previsto</span>
+            <span className="muted">· ingresos y gastos sin IVA; la caja, lo que hay en el banco · más claro / discontinuo = previsto</span>
           </span>
         </div>
         <ResponsiveContainer width="100%" height={340}>
@@ -181,15 +181,16 @@ export default function Prevision({ datos, recargar, avisar }) {
       {verDetalle && (
         <div className="tbl-wrap">
           <table>
-            <thead><tr><th>Mes</th><th className="n">Locales pagando</th><th className="n">Ingresos</th><th className="n">Gastos</th><th className="n">de ellos, socios</th><th className="n">Margen sin IVA</th><th className="n">Hacienda</th><th className="n">Caja</th><th>Ajustes</th></tr></thead>
+            <thead><tr><th>Mes</th><th className="n">Locales pagando</th><th className="n">Ingreso recurrente</th><th className="n">Ingreso puntual</th><th className="n">Gastos</th><th className="n">de ellos, socios</th><th className="n">Margen sin IVA</th><th className="n">Hacienda</th><th className="n">Caja</th><th>Ajustes</th></tr></thead>
             <tbody>
               {sim.filas.map((f) => (
                 <tr key={f.mes}>
                   <td>{nombreMes(f.mes)}</td>
                   <td className="n">{fNum(Math.round(f.restaurantesInicio))} <span className="muted">({f.vendidos} vendidos · +{fNum(f.nuevos)} empiezan a pagar{f.bajas ? ` · −${f.bajas} bajas` : ''})</span></td>
-                  <td className="n">{fEur(f.ingresos)}</td>
-                  <td className="n">{fEur(f.gastos)}</td>
-                  <td className="n muted">{fEur(f.socios)}</td>
+                  <td className="n">{fEur(f.recurrente)}</td>
+                  <td className="n">{fEur(f.puntual)}</td>
+                  <td className="n">{fEur(f.gastosSinIva)}</td>
+                  <td className="n muted">{fEur(f.costeSocios)}</td>
                   <td className={`n ${f.margen < 0 ? 'neg' : 'pos'}`}>{fEur(f.margen)}</td>
                   <td className="n">{f.hacienda ? <span className="neg">{fEur(-f.hacienda)}</span> : <span className="muted">–</span>}{f.sociedades > 0 && <div className="muted" style={{ fontSize: 12 }}>Sociedades {fEur(f.sociedades)}</div>}</td>
                   <td className={`n ${f.caja < 0 ? 'neg' : ''}`} style={{ fontWeight: 650 }}>{fEur(f.caja)}</td>
@@ -201,8 +202,9 @@ export default function Prevision({ datos, recargar, avisar }) {
         </div>
       )}
       <div className="kpi-foot">
-        Ingresos = locales pagando × ingreso medio real por local + locales vendidos × puesta en marcha, más el IVA medio real de tus ventas ({fNum(pv.base.tipos.ivaVentas)} %).
-        Gastos = cada línea de gasto con su IVA real, más lo que se paga a los socios (por factura con IVA y menos IRPF; por nómina menos IRPF, y la cuota si la paga la empresa).
+        Todo sin IVA. Ingreso recurrente = locales pagando × ingreso medio real por local; ingreso puntual = locales vendidos × puesta en marcha, más los ajustes.
+        Gastos = cada línea de gasto sin el IVA que le corresponde, más lo que cuestan los socios (bruto de la nómina o base de la factura, y la cuota si la paga la empresa).
+        La caja sí va con IVA, porque es el dinero del banco: el IVA cobrado ({fNum(pv.base.tipos.ivaVentas)} % de media) menos el de los gastos se paga a Hacienda cada trimestre.
         Hacienda: IVA y retenciones de cada trimestre, pagados en enero, abril, julio y octubre; y el Impuesto de Sociedades al {fNum(pv.base.sociedades?.tipo ?? 15)} % del beneficio sin IVA de cada año (real hasta hoy + margen previsto), en julio del año siguiente, con sus pagos a cuenta en abril, octubre y diciembre si el año anterior salió cuota{Object.keys(pv.base.pagosPendientes || {}).length ? ` (incluye el pago pendiente de ${Object.entries(pv.base.pagosPendientes).map(([m, v]) => `${fEur(v)} en ${fMesLargo(m).toLowerCase()}`).join(', ')})` : ''}.
       </div>
     </div>
@@ -228,7 +230,8 @@ function Control({ label, valor, min, max, paso, onChange, formato, ayuda }) {
 // Importe del movimiento (lo que sale del banco: con IVA y sin la retención) y coste sin IVA de una línea de gasto
 const factorBanco = (g) => (100 + (Number(g.iva) || 0) - (Number(g.irpf) || 0)) / 100;
 const bancoDe = (g) => (g.importe != null ? Number(g.importe) || 0 : (Number(g.coste) || 0) * factorBanco(g));
-const conImporte = (g, importe) => ({ importe, coste: importe / factorBanco(g) });
+const costeDe = (g) => (g.importe != null ? (Number(g.importe) || 0) / factorBanco(g) : Number(g.coste) || 0);
+const conCoste = (g, coste) => ({ coste, importe: coste * factorBanco(g) });
 
 // Gasto previsto al mes, por departamento, con el importe de cada pago tal cual sale del banco. Cada línea es un concepto
 // de pago elegido de la lista (o uno a mano); su IVA real va por dentro para sacar el coste sin IVA y el margen.
@@ -245,8 +248,8 @@ function GastoPrevisto({ gastos, socios, conceptos, meses, onGastos, onSocios, p
     : onGastos([...gastos, { id: t.clave, clave: t.clave, nombre: t.nombre, grupo: t.grupo, subgrupo: t.subgrupo, importe: t.importe, coste: t.coste, iva: t.iva, irpf: t.irpf }]));
   const deDep = (dep) => gastos.filter((g) => (DEPARTAMENTOS.includes(g.grupo) ? g.grupo : 'Generales') === dep);
   const mesHoy = meses[0];
-  const sumaBanco = (lista) => lista.filter((g) => !g.desactivado).reduce((a, g) => a + bancoDe(g), 0);
-  // Socios: lo que cuestan a Lymon (bruto de la nómina o base de la factura, con su IRPF dentro); el IVA de su factura se recupera
+  // Todo sin IVA: cada gasto sin el IVA que le corresponde; los socios por lo que cuestan (bruto de la nómina o base de la factura)
+  const sumaBanco = (lista) => lista.filter((g) => !g.desactivado).reduce((a, g) => a + costeDe(g), 0);
   const costeSocios = socios.filter((so) => socioActivo(so, mesHoy)).reduce((a, so) => a + pagoSocio(so).costeReal, 0);
   const totalBanco = sumaBanco(gastos) + costeSocios;
   const q = buscar.trim().toLowerCase();
@@ -254,11 +257,11 @@ function GastoPrevisto({ gastos, socios, conceptos, meses, onGastos, onSocios, p
   return (
     <div className="card">
       <div className="chart-title">
-        <h2 style={{ margin: 0 }}>Gasto previsto al mes <span className="muted" style={{ fontWeight: 500, fontSize: 14 }}>gastos con IVA · socios por lo que cuestan</span></h2>
+        <h2 style={{ margin: 0 }}>Gasto previsto al mes <span className="muted" style={{ fontWeight: 500, fontSize: 14 }}>sin IVA</span></h2>
         <b style={{ fontSize: 20 }}>{fEur(totalBanco)}</b>
       </div>
       <div className="kpi-foot" style={{ marginTop: -6, marginBottom: 6 }}>
-        Elige de la lista los pagos que se repiten y pon lo que esperas pagar en cada uno, tal cual sale del banco. Los socios suman lo que cuestan a Lymon (su IRPF incluido, que se paga a Hacienda cada trimestre); el IVA de sus facturas no suma porque se recupera.
+        Elige de la lista los pagos que se repiten y pon lo que esperas pagar en cada uno, sin IVA. Al lado de cada uno ves el IVA que le corresponde (el de su categoría). Los socios, por lo que cuestan: el bruto de la nómina o la base de la factura.
       </div>
       {DEPARTAMENTOS.map((dep) => {
         const lineas = deDep(dep), esPersonal = dep === 'Personal';
@@ -292,8 +295,9 @@ function GastoPrevisto({ gastos, socios, conceptos, meses, onGastos, onSocios, p
                           {g.nombre && g.subgrupo && <span className="muted" style={{ fontSize: 12 }}>{g.subgrupo}</span>}
                         </span>
                       )}
-                    <input type="number" step={1} min={0} value={Math.round(bancoDe(g) * 100) / 100} style={{ width: 100, textAlign: 'right' }} title="Lo que sale del banco cada mes"
-                      onChange={(e) => actualizar(g.id, conImporte(g, Number(e.target.value) || 0))} />
+                    <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }} title={`Con IVA salen del banco ${fEur(bancoDe(g))}`}>IVA {fNum(Number(g.iva) || 0)} %</span>
+                    <input type="number" step={1} min={0} value={Math.round(costeDe(g) * 100) / 100} style={{ width: 100, textAlign: 'right' }} title="Coste al mes sin IVA"
+                      onChange={(e) => actualizar(g.id, conCoste(g, Number(e.target.value) || 0))} />
                     <span className="muted">€/mes</span>
                     <button className="btn sm ghost" title="Quitar" onClick={() => onGastos(gastos.filter((x) => x.id !== g.id))}>✕</button>
                   </div>
@@ -318,7 +322,7 @@ function GastoPrevisto({ gastos, socios, conceptos, meses, onGastos, onSocios, p
                           </span>
                           {t.meses >= 2 && <span className="badge" title="Pagado en varios de los últimos 3 meses">habitual</span>}
                           {!t.reciente && <span className="badge warn" title="No se ha pagado en los últimos 3 meses">sin pagos recientes</span>}
-                          <span style={{ fontVariantNumeric: 'tabular-nums', minWidth: 80, textAlign: 'right' }} title="Último pago, tal cual salió del banco">{fEur(t.importe)}</span>
+                          <span style={{ fontVariantNumeric: 'tabular-nums', minWidth: 80, textAlign: 'right' }} title={`Último pago sin IVA (IVA ${fNum(Number(t.iva) || 0)} %); del banco salieron ${fEur(t.importe)}`}>{fEur(t.coste)}</span>
                         </label>
                       ))}
                       {!lista.length && <div className="empty" style={{ padding: 16 }}>{q ? `Nada con «${buscar}».` : 'No hay pagos de este departamento en el último año.'}</div>}
