@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { Stat, Leyenda, useColores } from '../ui.jsx';
 import { fEur, fMes, fMesLargo, fNum } from '../format.js';
 import { Editable } from './tratos.jsx';
+import { usePeriodo, SelectorPeriodo } from '../periodo.jsx';
 
 // Clientes: cuántos nuevos y cuántas bajas hay cada mes y por qué canal llegan (directo de Lymon, distribuidor de TPV
 // o consultora), en el periodo que se elija. Desde aquí se dice con quién va cada cliente.
@@ -27,8 +28,6 @@ export default function Clientes({ avisar, recargar, anio }) {
   const [estado, setEstado] = useState('activos');
   const [mesElegido, setMesElegido] = useState(null);
   const [vista, setVista] = useState('altas'); // altas | bajas | ambas
-  // Periodo: año (el del menú), un trimestre de ese año, los últimos n meses o un rango de meses
-  const [periodo, setPeriodo] = useState({ modo: 'anio', trim: 1, n: 6, desde: '', hasta: '' });
 
   useEffect(() => { api.get('/api/clientes').then(setD).catch((e) => avisar(e.message, true)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -52,16 +51,7 @@ export default function Clientes({ avisar, recargar, anio }) {
   };
 
   const todos = useMemo(() => (d ? d.porMes.map((m) => m.mes) : []), [d]);
-  const meses = useMemo(() => {
-    const a = String(anio || (todos.length ? todos[todos.length - 1].slice(0, 4) : ''));
-    if (periodo.modo === 'trim') {
-      const t = [1, 2, 3].map((k) => `${a}-${String((periodo.trim - 1) * 3 + k).padStart(2, '0')}`);
-      return todos.filter((m) => t.includes(m));
-    }
-    if (periodo.modo === 'ult') return todos.slice(-periodo.n);
-    if (periodo.modo === 'rango') return todos.filter((m) => (!periodo.desde || m >= periodo.desde) && (!periodo.hasta || m <= periodo.hasta));
-    return todos.filter((m) => m.startsWith(a));
-  }, [todos, periodo, anio]);
+  const [periodo, setPeriodo, meses] = usePeriodo(todos, anio);
   // Clientes nuevos y bajas de cada mes, y cuántos pagaban a fin de mes, de la procedencia elegida
   const serie = useMemo(() => {
     if (!d) return [];
@@ -109,24 +99,7 @@ export default function Clientes({ avisar, recargar, anio }) {
       </div>
 
       <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div className="row" style={{ gap: 10 }}>
-          <span className="muted" style={{ width: 90 }}>Periodo</span>
-          <div className="seg">
-            <button className={periodo.modo === 'anio' ? 'on' : ''} onClick={() => cambiarPeriodo({ modo: 'anio' })}>Año {anio}</button>
-            {[1, 2, 3, 4].map((t) => <button key={t} className={periodo.modo === 'trim' && periodo.trim === t ? 'on' : ''} onClick={() => cambiarPeriodo({ modo: 'trim', trim: t })}>T{t}</button>)}
-          </div>
-          <div className="seg">
-            {[3, 6, 12].map((k) => <button key={k} className={periodo.modo === 'ult' && periodo.n === k ? 'on' : ''} onClick={() => cambiarPeriodo({ modo: 'ult', n: k })}>Últimos {k} meses</button>)}
-          </div>
-          <div className="seg"><button className={periodo.modo === 'rango' ? 'on' : ''} onClick={() => cambiarPeriodo({ modo: 'rango', desde: periodo.desde || meses[0] || '', hasta: periodo.hasta || meses[meses.length - 1] || '' })}>Fechas…</button></div>
-          {periodo.modo === 'rango' && (
-            <span className="row" style={{ gap: 6 }}>
-              <input type="month" value={periodo.desde} min={todos[0]} max={todos[todos.length - 1]} onChange={(e) => cambiarPeriodo({ desde: e.target.value })} />
-              <span className="muted">a</span>
-              <input type="month" value={periodo.hasta} min={todos[0]} max={todos[todos.length - 1]} onChange={(e) => cambiarPeriodo({ hasta: e.target.value })} />
-            </span>
-          )}
-        </div>
+        <SelectorPeriodo periodo={periodo} onChange={cambiarPeriodo} anio={anio} todos={todos} meses={meses} />
         <div className="row" style={{ gap: 10 }}>
           <span className="muted" style={{ width: 90 }}>Procedencia</span>
           <div className="seg">

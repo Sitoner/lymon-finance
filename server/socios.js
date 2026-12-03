@@ -293,10 +293,13 @@ export async function evolucionSocios() {
   const porId = new Map(socios.map((s) => [s.id, s]));
   const asign = new Map((await q('SELECT clave, socio_id, soporte, pct FROM asignaciones WHERE socio_id IS NOT NULL')).map((a) => [a.clave, a]));
   const { meses, clientes } = await cuotasPorCliente();
-  const vistos = new Set();
+  // Cifras del canal para un grupo de tipos: «todos» (distribuidores y consultoras), solo distribuidores o solo consultoras
+  const GRUPOS = { todos: ['distribuidor', 'consultora'], distribuidor: ['distribuidor'], consultora: ['consultora'] };
+  const vistos = Object.fromEntries(Object.keys(GRUPOS).map((g) => [g, new Set()]));
+  const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
   return meses.map((m, i) => {
-    let clientesTotal = 0, mrrTotal = 0, clientesSocios = 0, mrrSocios = 0, coste = 0, clientesReferidos = 0;
-    const conClientes = new Set();
+    let clientesTotal = 0, mrrTotal = 0, clientesReferidos = 0;
+    const acc = Object.fromEntries(Object.keys(GRUPOS).map((g) => [g, { socios: new Set(), clientes: 0, mrr: 0, coste: 0 }]));
     for (const c of clientes.values()) {
       const cuota = c.cuotas[i] || 0;
       if (cuota <= 0.005) continue;
@@ -304,18 +307,25 @@ export async function evolucionSocios() {
       const a = asign.get(c.clave), s = a && porId.get(a.socio_id);
       if (!s) continue;
       if (s.tipo === 'referido') { clientesReferidos++; continue; } // los referidos no son canal
-      clientesSocios++; mrrSocios += cuota; conClientes.add(s.id);
-      if (a.soporte === 'socio') coste += (cuota * (a.pct ?? pctSocio(s, 1))) / 100;
+      const coste = a.soporte === 'socio' ? (cuota * (a.pct ?? pctSocio(s, 1))) / 100 : 0;
+      for (const [g, tipos] of Object.entries(GRUPOS)) {
+        if (!tipos.includes(s.tipo)) continue;
+        acc[g].socios.add(s.id); acc[g].clientes++; acc[g].mrr += cuota; acc[g].coste += coste;
+      }
     }
-    const nuevos = [...conClientes].filter((id) => !vistos.has(id));
-    nuevos.forEach((id) => vistos.add(id));
-    const tipo = (t) => [...conClientes].filter((id) => porId.get(id)?.tipo === t).length;
-    return {
-      mes: m, activos: conClientes.size, distribuidores: tipo('distribuidor'), consultoras: tipo('consultora'),
-      nuevos: nuevos.length, nombresNuevos: nuevos.map((id) => porId.get(id)?.nombre || '?'),
-      clientesTotal, clientesSocios, clientesReferidos, mrrTotal: r2(mrrTotal), mrrSocios: r2(mrrSocios), coste: r2(coste),
-      pctClientes: clientesTotal ? Math.round((clientesSocios / clientesTotal) * 1000) / 10 : 0,
-      pctMrr: mrrTotal ? Math.round((mrrSocios / mrrTotal) * 1000) / 10 : 0,
-    };
+    const fila = { mes: m, clientesTotal, mrrTotal: r2(mrrTotal), clientesReferidos };
+    for (const g of Object.keys(GRUPOS)) {
+      const x = acc[g];
+      const nuevos = [...x.socios].filter((id) => !vistos[g].has(id));
+      nuevos.forEach((id) => vistos[g].add(id));
+      fila[g] = {
+        activos: x.socios.size, nuevos: nuevos.length, nombresNuevos: nuevos.map((id) => porId.get(id)?.nombre || '?'),
+        clientesSocios: x.clientes, mrrSocios: r2(x.mrr), coste: r2(x.coste),
+        pctClientes: pct(x.clientes, clientesTotal), pctMrr: pct(x.mrr, mrrTotal),
+      };
+    }
+    fila.distribuidores = fila.distribuidor.activos;
+    fila.consultoras = fila.consultora.activos;
+    return fila;
   });
 }

@@ -1,9 +1,10 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, LabelList } from 'recharts';
 import { Stat, Leyenda, useColores } from '../ui.jsx';
 import { fEur, fEur2, fMes, fMesLargo, fNum, mesActual } from '../format.js';
 import { Tratos, NuevoSocio } from './tratos.jsx';
+import { usePeriodo, SelectorPeriodo } from '../periodo.jsx';
 
 // Distribuidores de TPV y consultoras: quién trajo cada cliente, quién lleva su soporte y cuánto hay que pagarles cada trimestre.
 const trimestreDe = (mes) => `${mes.slice(0, 4)}-T${Math.floor((Number(mes.slice(5, 7)) - 1) / 3) + 1}`;
@@ -20,6 +21,7 @@ export default function Socios({ avisar, recargar, anio }) {
   const [d, setD] = useState(null);
   const [verAnteriores, setVerAnteriores] = useState(false);
   const [creando, setCreando] = useState(false);
+  const [tipoCanal, setTipoCanal] = useState('todos'); // todos | distribuidor | consultora
 
   useEffect(() => {
     let vivo = true;
@@ -36,6 +38,8 @@ export default function Socios({ avisar, recargar, anio }) {
     } catch (e) { avisar(e.message, true); }
   };
 
+  const todosMeses = useMemo(() => (d?.evolucion || []).map((f) => f.mes), [d]);
+  const [periodo, setPeriodo, mesesPeriodo] = usePeriodo(todosMeses, anio);
   if (!d) return <div className="empty">Cargando…</div>;
   const { liquidacion: l, pendientes: p, socios } = d;
   const activos = socios.filter((s) => s.activo);
@@ -60,7 +64,18 @@ export default function Socios({ avisar, recargar, anio }) {
         </div>
       </div>
 
-      <Evolucion filas={(d.evolucion || []).filter((f) => !anio || f.mes.startsWith(String(anio)))} />
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <SelectorPeriodo periodo={periodo} onChange={(c) => setPeriodo({ ...periodo, ...c })} anio={anio} todos={todosMeses} meses={mesesPeriodo} />
+        <div className="row" style={{ gap: 10 }}>
+          <span className="muted" style={{ width: 90 }}>Tipo</span>
+          <div className="seg">
+            {[['todos', 'Todos'], ['distribuidor', 'Distribuidor TPV'], ['consultora', 'Consultora']].map(([k, v]) => (
+              <button key={k} className={tipoCanal === k ? 'on' : ''} onClick={() => setTipoCanal(k)}>{v}</button>
+            ))}
+          </div>
+        </div>
+      </div>
+      <Evolucion tipo={tipoCanal} filas={(d.evolucion || []).filter((f) => mesesPeriodo.includes(f.mes)).map((f) => ({ ...f, ...f[tipoCanal] }))} />
 
       {creando && (
         <NuevoSocio onCancelar={() => setCreando(false)}
@@ -256,9 +271,10 @@ function Asignados({ asig, socios, guardar }) {
 }
 
 // Visión general del canal: cuántos socios generan, qué peso tiene ya el canal y cuánto cuesta
-function Evolucion({ filas }) {
+function Evolucion({ filas, tipo }) {
+  const quienes = { todos: 'Distribuidores y consultoras', distribuidor: 'Distribuidores TPV', consultora: 'Consultoras' }[tipo];
   const c = useColores();
-  if (!filas.length) return null;
+  if (!filas.length) return <div className="card empty">No hay meses con datos en este periodo.</div>;
   const ult = filas[filas.length - 1], pri = filas[0];
   const nuevos = filas.reduce((a, f) => a + f.nuevos, 0);
   const porSocio = ult.activos ? ult.clientesSocios / ult.activos : 0;
@@ -268,11 +284,11 @@ function Evolucion({ filas }) {
     <div className="card">
       <div className="chart-title">
         <h2 style={{ margin: 0 }}>Visión general del canal indirecto</h2>
-        <Leyenda items={[{ label: 'Distribuidores y consultoras con clientes pagando', color: c['series-2'] }, { label: '% de vuestra facturación mensual que viene de sus clientes', color: c['series-1'] }]} />
+        <Leyenda items={[{ label: `${quienes} con clientes pagando`, color: c['series-2'] }, { label: '% de vuestra facturación mensual que viene de sus clientes', color: c['series-1'] }]} />
       </div>
       <div className="grid g-4" style={{ margin: '8px 0 6px' }}>
-        <Stat label="Distribuidores y consultoras que generan" value={fNum(ult.activos)}>
-          <span>{ult.distribuidores} distribuidores · {ult.consultoras} consultoras · {nuevos} nuevos en el periodo</span>
+        <Stat label={`${quienes} que generan`} value={fNum(ult.activos)}>
+          <span>{tipo === 'todos' ? `${ult.distribuidores} distribuidores · ${ult.consultoras} consultoras · ` : ''}{nuevos} nuevos en el periodo</span>
         </Stat>
         <Stat label="Facturación que viene del canal" value={`${fNum(ult.pctMrr)} %`} tono={ult.pctMrr >= pri.pctMrr ? 'pos' : 'neg'}>
           <span>{fEur(ult.mrrSocios)} de {fEur(ult.mrrTotal)} al mes en cuotas, sin IVA · {cambio(ult.pctMrr, pri.pctMrr, ' pts')}</span>
@@ -290,7 +306,7 @@ function Evolucion({ filas }) {
           <XAxis dataKey="mes" tickFormatter={(m) => `${fMes(m)}${m.endsWith('-01') ? ` ${m.slice(2, 4)}` : ''}`} tick={{ fill: c['text-2'], fontSize: 12 }} axisLine={{ stroke: c.border }} tickLine={false} />
           <YAxis yAxisId="n" allowDecimals={false} tick={{ fill: c['text-3'], fontSize: 12 }} axisLine={false} tickLine={false} />
           <YAxis yAxisId="p" orientation="right" domain={[0, 100]} tickFormatter={(v) => `${v} %`} tick={{ fill: c['text-3'], fontSize: 12 }} axisLine={false} tickLine={false} width={44} />
-          <Tooltip cursor={{ fill: c.grid, opacity: 0.5 }} content={<TipCanal />} />
+          <Tooltip cursor={{ fill: c.grid, opacity: 0.5 }} content={<TipCanal quienes={quienes} tipo={tipo} />} />
           <Bar yAxisId="n" dataKey="activos" fill={c['series-2']} radius={[5, 5, 0, 0]} isAnimationActive={false}>
             <LabelList dataKey="activos" position="top" style={{ fill: c['text-2'], fontSize: 14, fontWeight: 700 }} />
           </Bar>
@@ -302,14 +318,14 @@ function Evolucion({ filas }) {
   );
 }
 
-function TipCanal({ active, payload, label }) {
+function TipCanal({ active, payload, label, quienes, tipo }) {
   if (!active || !payload?.length) return null;
   const d = payload[0].payload;
   return (
     <div className="tip">
       <div className="tip-t">{fMesLargo(label)} {label.slice(0, 4)}</div>
-      <div className="tip-r" style={{ fontWeight: 650 }}><span>Distribuidores y consultoras que generan</span><span>{d.activos}</span></div>
-      <div className="tip-r"><span>distribuidores / consultoras</span><span>{d.distribuidores} / {d.consultoras}</span></div>
+      <div className="tip-r" style={{ fontWeight: 650 }}><span>{quienes} que generan</span><span>{d.activos}</span></div>
+      {tipo === 'todos' && <div className="tip-r"><span>distribuidores / consultoras</span><span>{d.distribuidores} / {d.consultoras}</span></div>}
       <div className="tip-r"><span>Clientes del canal</span><span>{d.clientesSocios} de {d.clientesTotal} ({fNum(d.pctClientes)} %)</span></div>
       <div className="tip-r"><span>Facturación del canal</span><span>{fEur(d.mrrSocios)} ({fNum(d.pctMrr)} %)</span></div>
       <div className="tip-r"><span>Coste del canal</span><span>{fEur(d.coste)}</span></div>
