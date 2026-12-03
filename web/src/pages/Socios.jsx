@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { Stat } from '../ui.jsx';
 import { fEur, fEur2, fMes, fMesLargo, fNum, mesActual } from '../format.js';
+import { Tratos, NuevoSocio } from './tratos.jsx';
 
 // Distribuidores de TPV y consultoras: quién trajo cada cliente, quién lleva su soporte y cuánto hay que pagarles cada trimestre.
 const trimestreDe = (mes) => `${mes.slice(0, 4)}-T${Math.floor((Number(mes.slice(5, 7)) - 1) / 3) + 1}`;
@@ -12,12 +13,12 @@ const moverTrimestre = (t, n) => {
   return `${a}-T${k}`;
 };
 const nombreT = (t) => `${t.slice(5)} ${t.slice(0, 4)}`;
-const textoEscala = (s) => s.escala.map((t, i, arr) => `${t.desde}${arr[i + 1] ? `–${arr[i + 1].desde - 1}` : '+'} locales: ${fNum(t.pct)} %`).join(' · ');
 
 export default function Socios({ avisar, recargar }) {
   const [t, setT] = useState(() => trimestreDe(mesActual()));
   const [d, setD] = useState(null);
   const [verAnteriores, setVerAnteriores] = useState(false);
+  const [creando, setCreando] = useState(false);
 
   useEffect(() => {
     let vivo = true;
@@ -46,14 +47,22 @@ export default function Socios({ avisar, recargar }) {
       <div className="page-head">
         <div>
           <h1>Socios</h1>
-          <div className="sub">Distribuidores y consultoras: 100 € por cada cliente que traen (partida Ventas) y un % de lo que factura ese cliente si llevan su soporte (partida Soporte). Se paga por trimestres. Importes sin IVA salvo donde se indica.</div>
+          <div className="sub">Distribuidores y consultoras, su trato y lo que hay que pagarles cada trimestre. Solo venta: 100 € por cliente (partida Ventas). Instalación + soporte: su % de lo que factura el cliente (partida Soporte). Importes sin IVA salvo donde se indica.</div>
         </div>
-        <div className="seg">
-          <button onClick={() => setT(moverTrimestre(t, -1))} title="Trimestre anterior">‹</button>
-          <button className="on">{nombreT(t)}</button>
-          <button onClick={() => setT(moverTrimestre(t, 1))} title="Trimestre siguiente">›</button>
+        <div className="row" style={{ gap: 10 }}>
+          <button className="btn" onClick={() => setCreando(true)}>+ Distribuidor o consultora</button>
+          <div className="seg">
+            <button onClick={() => setT(moverTrimestre(t, -1))} title="Trimestre anterior">‹</button>
+            <button className="on">{nombreT(t)}</button>
+            <button onClick={() => setT(moverTrimestre(t, 1))} title="Trimestre siguiente">›</button>
+          </div>
         </div>
       </div>
+
+      {creando && (
+        <NuevoSocio onCancelar={() => setCreando(false)}
+          onCrear={async (v) => { await guardar('post', '/socios', { nombre: v.nombre, tipo: v.tipo }, `${v.nombre} añadido`); setCreando(false); }} />
+      )}
 
       {nuevos.length > 0 && (
         <div className="card adjudicar">
@@ -103,7 +112,8 @@ export default function Socios({ avisar, recargar }) {
         </div>
       )}
 
-      <Condiciones socios={socios} guardar={guardar} />
+      <Tratos socios={socios} contar={(id) => d.asignaciones.filter((a) => a.socio_id === id).length}
+        onGuardar={(so, cambios) => guardar('patch', `/socios/${so.id}`, cambios)} />
       <Asignados asig={d.asignaciones} socios={activos} guardar={guardar} />
     </div>
   );
@@ -218,63 +228,6 @@ function TablaLiquidacion({ l }) {
         </tbody>
       </table>
     </div>
-  );
-}
-
-// Condiciones de cada socio (contrato): % fijo o escala por locales, carencia y pago por alta
-function Condiciones({ socios, guardar }) {
-  const [ver, setVer] = useState(false);
-  const editar = (s, cambios) => guardar('patch', `/socios/${s.id}`, cambios);
-  return (
-    <div className="card">
-      <div className="chart-title">
-        <h2 style={{ margin: 0 }}>Condiciones de cada socio</h2>
-        <div className="row">
-          {ver && <button className="btn sm" onClick={() => { const nombre = prompt('Nombre del socio'); if (nombre) guardar('post', '/socios', { nombre }, `${nombre} añadido`); }}>+ Socio</button>}
-          <button className="btn sm" onClick={() => setVer(!ver)}>{ver ? 'Ocultar' : `Ver (${socios.length})`}</button>
-        </div>
-      </div>
-      <p className="muted" style={{ margin: '4px 0 0' }}>Dos modalidades: solo venta (100 € por alta) o instalación + soporte (30 % distribuidor TPV, 20 % consultora). Digifud: 25 % y 3 meses de carencia.</p>
-      {ver && (
-        <div className="tbl-wrap" style={{ marginTop: 12 }}>
-          <table>
-            <thead><tr><th>Socio</th><th>Tipo</th><th>% soporte</th><th>Carencia</th><th>Por alta</th><th>Activo</th></tr></thead>
-            <tbody>
-              {socios.map((s) => (
-                <tr key={s.id}>
-                  <td>{s.nombre}{s.notas && <div className="muted" style={{ fontSize: 12 }}>{s.notas}</div>}</td>
-                  <td>
-                    <select value={s.tipo} onChange={(e) => editar(s, { tipo: e.target.value })}>
-                      <option value="distribuidor">Distribuidor TPV</option><option value="consultora">Consultora</option>
-                    </select>
-                  </td>
-                  <td>
-                    {s.modelo === 'escala'
-                      ? <span title="Se edita desde el contrato">{textoEscala(s)}</span>
-                      : <Num valor={s.pct} sufijo="%" onGuardar={(pct) => editar(s, { pct })} />}
-                  </td>
-                  <td><Num valor={s.carencia} sufijo="meses" ancho={60} onGuardar={(carencia) => editar(s, { carencia })} /></td>
-                  <td><Num valor={s.alta} sufijo="€" ancho={70} onGuardar={(alta) => editar(s, { alta })} /></td>
-                  <td><input type="checkbox" checked={s.activo} onChange={(e) => editar(s, { activo: e.target.checked })} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Num({ valor, onGuardar, sufijo, ancho = 60 }) {
-  const [v, setV] = useState(valor ?? '');
-  useEffect(() => setV(valor ?? ''), [valor]);
-  const fin = () => { const n = Number(v); if (v !== '' && Number.isFinite(n) && n !== valor) onGuardar(n); };
-  return (
-    <span className="campo">
-      <input type="number" min={0} value={v} style={{ width: ancho }} onChange={(e) => setV(e.target.value)} onBlur={fin} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
-      {sufijo && <span className="muted">{sufijo}</span>}
-    </span>
   );
 }
 
