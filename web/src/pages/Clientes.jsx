@@ -31,8 +31,8 @@ export default function Clientes({ avisar, recargar, anio }) {
       let r;
       for (const cli of fila.sociedades || [fila]) {
         const v = { ...cli, ...cambios };
-        // Solo trae el cliente → 100 € por el alta y el soporte es de Lymon.
-        // Lleva el soporte (instala, cobra y atiende) → su % recurrente, sin los 100 €.
+        // Solo venta → 100 € por el alta; la instalación y el soporte son de Lymon.
+        // Instalación + soporte (instala, cobra la instalación y atiende) → su % recurrente, sin los 100 €.
         const soporte = v.socio_id ? v.soporte : 'lymon';
         r = await api.put(`/api/clientes/${encodeURIComponent(cli.clave)}`, {
           cliente: cli.cliente, socio_id: v.socio_id || null, soporte, pct: soporte === 'socio' ? v.pct : null,
@@ -139,7 +139,7 @@ export default function Clientes({ avisar, recargar, anio }) {
         </div>
         <div className="tbl-wrap" style={{ marginTop: 10 }}>
           <table>
-            <thead><tr><th>Cliente</th><th>Alta</th><th className="n">Locales</th><th className="n">Cuota/mes</th><th>Canal</th><th>¿Qué hace el socio?</th><th title="Marca con varias sociedades (p. ej. SAO): pon el mismo nombre en todas y salen juntas">Cuenta</th></tr></thead>
+            <thead><tr><th>Cliente</th><th>Alta</th><th className="n">Locales</th><th className="n">Cuota/mes</th><th>Canal</th><th>Modalidad</th><th title="Marca con varias sociedades (p. ej. SAO): pon el mismo nombre en todas y salen juntas">Cuenta</th></tr></thead>
             <tbody>
               {lista.map((x) => (
                 <FilaCliente key={x.clave} x={x} socios={socios} onGuardar={(cambios) => guardar(x, cambios)}
@@ -150,7 +150,7 @@ export default function Clientes({ avisar, recargar, anio }) {
           </table>
         </div>
         <div className="kpi-foot">
-          Solo trae el cliente: cobra 100 € por el alta y el soporte es de Lymon. Lleva el soporte: instala, cobra la instalación y atiende al cliente, y cobra su % de la cuota
+          Solo venta: 100 € por el alta; Lymon instala y da el soporte. Instalación + soporte: el socio instala, cobra la instalación y atiende al cliente, y se lleva su % de la cuota
           (30 % distribuidor, 20 % consultora, salvo trato propio). Para un % distinto con un cliente concreto, escríbelo al lado. Cuota sin IVA del último mes facturado.
         </div>
       </div>
@@ -196,8 +196,8 @@ function FilaCliente({ x, socios, onGuardar, onNuevoSocio }) {
         {x.socio_id ? (
           <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
             <select value={x.soporte} onChange={(e) => onGuardar({ soporte: e.target.value })}>
-              <option value="socio">Lleva el soporte</option>
-              <option value="lymon">Solo trae el cliente ({fEur(s?.alta ?? 100)})</option>
+              <option value="socio">Instalación + soporte</option>
+              <option value="lymon">Solo venta ({fEur(s?.alta ?? 100)})</option>
             </select>
             {x.soporte === 'socio' && (
               <span className="campo" title={`% de la cuota para este cliente. Vacío = el del trato con ${s?.nombre || 'el socio'}`}>
@@ -230,7 +230,7 @@ function NuevoSocio({ v, onChange, onCrear, onCancelar }) {
       </div>
       <div className="kpi-foot">
         {v.tipo === 'distribuidor' ? 'Distribuidor de TPV: instala, cobra la instalación y lleva todo el soporte → 30 % de la cuota.' : 'Consultora: lleva todo el soporte de sus clientes → 20 % de la cuota.'}
-        {' '}Si solo trae el cliente, 100 € por alta. El trato se puede cambiar después, abajo del todo.
+        {' '}Con solo venta, 100 € por alta. El trato se puede cambiar después, abajo del todo.
         {v.para && ' Al crearlo, el cliente queda asignado a este socio.'}
       </div>
     </div>
@@ -305,7 +305,7 @@ function Tratos({ socios, clientes, onGuardar }) {
         <>
           <div className="tbl-wrap" style={{ marginTop: 12 }}>
             <table>
-              <thead><tr><th>Socio</th><th className="n">Clientes</th><th>Tipo</th><th>Si lleva el soporte</th><th>Si solo trae el cliente</th><th>Carencia</th><th>Notas del trato</th><th>Activo</th></tr></thead>
+              <thead><tr><th>Socio</th><th className="n">Clientes</th><th>Tipo</th><th>Instalación + soporte</th><th>Solo venta</th><th>Carencia</th><th>Notas del trato</th><th>Activo</th></tr></thead>
               <tbody>
                 {lista.map((s) => (
                   <tr key={s.id} style={{ opacity: s.activo ? 1 : 0.55 }}>

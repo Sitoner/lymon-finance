@@ -114,7 +114,7 @@ function TablaAdjudicar({ filas, socios, guardar }) {
   return (
     <div className="tbl-wrap">
       <table>
-        <thead><tr><th>Cliente</th><th className="n">Cuota/mes</th><th>¿Quién lo trajo?</th><th>Soporte</th><th>% especial</th><th>Cuenta</th><th /></tr></thead>
+        <thead><tr><th>Cliente</th><th className="n">Cuota/mes</th><th>¿Quién lo trajo?</th><th>Modalidad</th><th>% especial</th><th>Cuenta</th><th /></tr></thead>
         <tbody>{filas.map((c) => <FilaAdjudicar key={c.clave} c={c} socios={socios} guardar={guardar} />)}</tbody>
       </table>
     </div>
@@ -141,9 +141,11 @@ function FilaAdjudicar({ c, socios, guardar, inicial }) {
         </select>
       </td>
       <td>
-        <select value={socio ? sop : 'lymon'} style={{ maxWidth: 150 }} disabled={!socio} onChange={(e) => setSop(e.target.value)}>
-          <option value="lymon">Lymon</option><option value="socio">Externo (el socio)</option>
-        </select>
+        {socio ? (
+          <select value={sop} style={{ maxWidth: 170 }} onChange={(e) => setSop(e.target.value)}>
+            <option value="lymon">Solo venta</option><option value="socio">Instalación + soporte</option>
+          </select>
+        ) : <span className="muted">—</span>}
       </td>
       <td>
         <span className="campo">
@@ -183,12 +185,12 @@ function TablaLiquidacion({ l }) {
                   <td colSpan={7} style={{ background: 'var(--surface-2)' }}>
                     {f.altas.length > 0 && <div style={{ marginBottom: 8 }}>Altas del trimestre: {f.altas.map((a) => `${a.cliente} (${fMes(a.mes)})`).join(', ')} → {fEur(f.ventas)}</div>}
                     <table>
-                      <thead><tr><th>Cliente</th><th>Soporte</th>{l.meses.map((m) => <th key={m} className="n">{fMes(m)}</th>)}<th className="n">Total</th></tr></thead>
+                      <thead><tr><th>Cliente</th><th>Modalidad</th>{l.meses.map((m) => <th key={m} className="n">{fMes(m)}</th>)}<th className="n">Total</th></tr></thead>
                       <tbody>
                         {f.clientes.map((c) => (
                           <tr key={c.clave}>
                             <td>{c.cliente}{c.cuenta && <span className="muted"> · {c.cuenta}</span>}</td>
-                            <td>{c.soporte === 'socio' ? 'Socio' : 'Lymon'}</td>
+                            <td>{c.soporte === 'socio' ? 'Instalación + soporte' : 'Solo venta'}</td>
                             {c.meses.map((m) => (
                               <td key={m.mes} className="n" title={`Cuota ${fEur2(m.cuota)}${m.previsto ? ' (prevista)' : ''}`}>
                                 {m.nota === 'carencia' ? <span className="muted">carencia</span>
@@ -232,7 +234,7 @@ function Condiciones({ socios, guardar }) {
           <button className="btn sm" onClick={() => setVer(!ver)}>{ver ? 'Ocultar' : `Ver (${socios.length})`}</button>
         </div>
       </div>
-      <p className="muted" style={{ margin: '4px 0 0' }}>Por defecto: 100 € por alta si solo traen el cliente, o su % si llevan el soporte (30 % distribuidor TPV, 20 % consultora). Digifud: 25 % y 3 meses de carencia.</p>
+      <p className="muted" style={{ margin: '4px 0 0' }}>Dos modalidades: solo venta (100 € por alta) o instalación + soporte (30 % distribuidor TPV, 20 % consultora). Digifud: 25 % y 3 meses de carencia.</p>
       {ver && (
         <div className="tbl-wrap" style={{ marginTop: 12 }}>
           <table>
@@ -289,7 +291,7 @@ function Asignados({ asig, socios, guardar }) {
       {ver && (
         <div className="tbl-wrap" style={{ marginTop: 12 }}>
           <table>
-            <thead><tr><th>Cliente</th><th /><th>¿Quién lo trajo?</th><th>Soporte</th><th>% especial</th><th>Cuenta</th><th /></tr></thead>
+            <thead><tr><th>Cliente</th><th /><th>¿Quién lo trajo?</th><th>Modalidad</th><th>% especial</th><th>Cuenta</th><th /></tr></thead>
             <tbody>
               {asig.map((a) => (
                 <Fragment key={a.clave}>
