@@ -5,6 +5,7 @@ import { cashflow, ingresos, prevision, impuestos } from './metrics.js';
 import { parsearRevolut, guardarRevolut, parsearBeel, guardarBeel, patron } from './importers.js';
 import { emailPermitido } from './sesion.js';
 import { presupuesto, guardarIngresos, usarPlantilla, crearPartida, editarPartida, borrarPartida } from './presupuesto.js';
+import { listarSocios, liquidacion, pendientes as sociosPendientes, asignaciones, guardarAsignacion, guardarSocio, trimestreDe, clientes } from './socios.js';
 
 class Fallo extends Error {
   constructor(mensaje, code = 400) { super(mensaje); this.code = code; }
@@ -19,12 +20,13 @@ const ruta = (metodo, patronRuta, fn) => {
 
 // ---------- resumen ----------
 ruta('GET', '/resumen', async () => {
-  const [empresa, cf, ing, ingIva, prev, imp, pend, ultima] = await Promise.all([
+  const [empresa, cf, ing, ingIva, prev, imp, pend, ultima, soc] = await Promise.all([
     getAjuste('empresa', ''), cashflow(), ingresos(), ingresos({ conIva: true }), prevision(), impuestos(),
     one('SELECT COUNT(*)::int n FROM movimientos WHERE tipo IS NULL'),
     one('SELECT * FROM importaciones ORDER BY id DESC LIMIT 1'),
+    sociosPendientes().catch(() => ({ nuevos: 0 })),
   ]);
-  return { empresa, usuario: emailPermitido(), cashflow: cf, ingresos: ing, ingresosIva: ingIva, prevision: prev, impuestos: imp, pendientes: pend.n, ultimaImportacion: ultima || null };
+  return { empresa, usuario: emailPermitido(), cashflow: cf, ingresos: ing, ingresosIva: ingIva, prevision: prev, impuestos: imp, pendientes: pend.n, sociosPendientes: soc.nuevos, ultimaImportacion: ultima || null };
 });
 
 // ---------- categorías ----------
@@ -209,6 +211,45 @@ ruta('DELETE', '/presupuesto/:anio/partidas/:id', async ({ params }) => {
   const anio = anioValido(params.anio);
   await borrarPartida(Number(params.id));
   return presupuesto(anio);
+});
+
+// ---------- socios (distribuidores y consultoras) ----------
+const trimestreValido = (t) => {
+  if (!t) return trimestreDe(new Date().toISOString().slice(0, 7));
+  if (!/^\d{4}-T[1-4]$/.test(t)) throw new Fallo('Trimestre no válido');
+  return t;
+};
+const panelSocios = async (t) => {
+  const [socios, liq, pend, asig] = await Promise.all([listarSocios(), liquidacion(trimestreValido(t)), sociosPendientes(), asignaciones()]);
+  return { socios, liquidacion: liq, pendientes: pend, asignaciones: asig };
+};
+ruta('GET', '/socios', ({ query }) => panelSocios(query.t));
+
+// ---------- clientes: altas por mes y canal (directo, distribuidor, consultora) ----------
+ruta('GET', '/clientes', () => clientes());
+ruta('PUT', '/clientes/:clave', async ({ params, body }) => {
+  await guardarAsignacion(params.clave, body || {}).catch((e) => { throw new Fallo(e.message); });
+  return clientes();
+});
+ruta('POST', '/clientes/socios', async ({ body }) => {
+  const id = await guardarSocio(null, body || {}).catch((e) => { throw new Fallo(e.message); });
+  return { ...(await clientes()), nuevoSocio: id };
+});
+ruta('POST', '/socios', async ({ body, query }) => {
+  await guardarSocio(null, body || {}).catch((e) => { throw new Fallo(e.message); });
+  return panelSocios(query.t);
+});
+ruta('PATCH', '/socios/:id', async ({ params, body, query }) => {
+  await guardarSocio(Number(params.id), body || {}).catch((e) => { throw new Fallo(e.message); });
+  return panelSocios(query.t);
+});
+ruta('PUT', '/asignaciones/:clave', async ({ params, body, query }) => {
+  await guardarAsignacion(params.clave, body || {}).catch((e) => { throw new Fallo(e.message); });
+  return panelSocios(query.t);
+});
+ruta('DELETE', '/asignaciones/:clave', async ({ params, query }) => {
+  await run('DELETE FROM asignaciones WHERE clave = ?', [params.clave]);
+  return panelSocios(query.t);
 });
 
 // ---------- exportar (copia de seguridad en Excel) ----------

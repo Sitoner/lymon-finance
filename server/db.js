@@ -99,6 +99,33 @@ CREATE TABLE IF NOT EXISTS prevision_mes (
   mes TEXT PRIMARY KEY,             -- YYYY-MM
   valores TEXT NOT NULL DEFAULT '{}' -- inputs y valores fijados a mano: {"nuevos":5,"personal":7000}
 );
+
+-- Socios (distribuidores de TPV y consultoras) y lo que se les paga. Ver server/socios.js
+CREATE TABLE IF NOT EXISTS socios (
+  id SERIAL PRIMARY KEY,
+  nombre TEXT NOT NULL UNIQUE,
+  tipo TEXT NOT NULL DEFAULT 'distribuidor', -- distribuidor | consultora
+  modelo TEXT NOT NULL DEFAULT 'fijo',       -- fijo (pct sobre ingresos netos) | escala (pct según locales activos de la cuenta)
+  pct DOUBLE PRECISION NOT NULL DEFAULT 30,  -- % por soporte (modelo fijo)
+  escala TEXT NOT NULL DEFAULT '[]',         -- [{"desde":1,"pct":30},{"desde":4,"pct":25},…] (modelo escala)
+  carencia INTEGER NOT NULL DEFAULT 0,       -- meses sin comisión desde el primer mes facturado de la cuenta
+  alta DOUBLE PRECISION NOT NULL DEFAULT 100,-- € (sin IVA) por cada cliente cerrado que trae
+  activo BOOLEAN NOT NULL DEFAULT TRUE,
+  notas TEXT
+);
+
+-- A quién pertenece cada cliente de las facturas (clave = nombre normalizado, como en Ingresos)
+CREATE TABLE IF NOT EXISTS asignaciones (
+  clave TEXT PRIMARY KEY,
+  cliente TEXT NOT NULL,
+  socio_id INTEGER,                          -- socio que lo trajo (NULL = Lymon directo)
+  soporte TEXT NOT NULL DEFAULT 'lymon',     -- lymon | socio
+  pct DOUBLE PRECISION,                      -- % propio para este cliente (NULL = el del contrato del socio)
+  cuenta TEXT,                               -- marca que agrupa varias sociedades (p. ej. SAO); NULL = el propio cliente
+  inicio TEXT,                               -- YYYY-MM de alta; NULL = primer mes facturado
+  cobra_alta BOOLEAN NOT NULL DEFAULT TRUE,  -- si el socio cobra los € por alta de este cliente
+  creado TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+);
 `;
 
 // Una sola conexión por proceso (en desarrollo Next recarga los módulos: se guarda en globalThis)

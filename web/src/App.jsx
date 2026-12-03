@@ -9,6 +9,8 @@ import Facturas from './pages/Facturas.jsx';
 import Categorias from './pages/Categorias.jsx';
 import Impuestos from './pages/Impuestos.jsx';
 import Presupuesto from './pages/Presupuesto.jsx';
+import Socios from './pages/Socios.jsx';
+import Clientes from './pages/Clientes.jsx';
 import { Icono } from './iconos.jsx';
 
 // [id, nombre, componente, sección del menú]
@@ -19,6 +21,8 @@ const PAGINAS = [
   ['prevision', 'Previsión', Prevision, 'Análisis'],
   ['impuestos', 'Impuestos', Impuestos, 'Análisis'],
   ['presupuesto', 'Presupuesto', Presupuesto, 'Gestión'],
+  ['clientes', 'Clientes', Clientes, 'Gestión'],
+  ['socios', 'Socios', Socios, 'Gestión'],
   ['movimientos', 'Movimientos', Movimientos, 'Datos'],
   ['facturas', 'Facturas', Facturas, 'Datos'],
   ['categorias', 'Categorías e IVA', Categorias, 'Datos'],
@@ -104,6 +108,7 @@ export default function App() {
                   <Icono nombre={id} />
                   <span className="nav-t">{nombre}</span>
                   {id === 'movimientos' && datos?.pendientes > 0 && <span className="nav-badge" title="Sin categoría">{datos.pendientes}</span>}
+                  {id === 'socios' && datos?.sociosPendientes > 0 && <span className="nav-badge" title="Clientes nuevos sin adjudicar">{datos.sociosPendientes}</span>}
                 </button>
               ))}
             </div>
@@ -128,6 +133,15 @@ export default function App() {
           <div className="empty">Cargando…</div>
         )}
       </main>
+      {datos?.sociosPendientes > 0 && pagina !== 'socios' && (
+        <button className="burbuja" onClick={() => ir('socios')}>
+          <span className="burbuja-n">{datos.sociosPendientes}</span>
+          <span>
+            <b>{datos.sociosPendientes === 1 ? 'Cliente nuevo sin adjudicar' : 'Clientes nuevos sin adjudicar'}</b>
+            ¿Soporte de Lymon o de un socio? Adjudicar →
+          </span>
+        </button>
+      )}
       {toast && <div className={`toast ${toast.error ? 'err' : ''}`}>{toast.texto}</div>}
     </div>
   );

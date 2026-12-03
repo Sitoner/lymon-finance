@@ -429,3 +429,14 @@ td.est-ok, td.est-warn, td.est-bad { font-weight: 600; }
 .catpop-pie kbd { font: inherit; font-size: 11px; padding: 0 5px; margin-right: 2px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-2); color: var(--text-2); }
 .catpop-pie button { margin-left: auto; border: 0; background: none; padding: 0; cursor: pointer; color: var(--text-2); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
 @media (max-width: 600px) { .catpop-pie span { display: none; } .catpop-op { padding-top: 10px; padding-bottom: 10px; } }
+
+/* Socios: aviso flotante de clientes nuevos sin adjudicar */
+.burbuja { position: fixed; right: 20px; bottom: 20px; z-index: 40; display: flex; gap: 12px; align-items: center; max-width: 340px; text-align: left;
+  background: var(--lymon); color: var(--lymon-ink); border: 0; border-radius: 16px; padding: 12px 16px; cursor: pointer; font: inherit; font-size: 13.5px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.22); animation: burbuja-in .35s ease-out; }
+.burbuja b { display: block; font-size: 14.5px; }
+.burbuja:hover { filter: brightness(1.04); transform: translateY(-1px); }
+.burbuja-n { min-width: 34px; height: 34px; border-radius: 99px; background: var(--lymon-ink); color: var(--lymon); display: grid; place-items: center; font-weight: 700; font-size: 16px; }
+@keyframes burbuja-in { from { opacity: 0; transform: translateY(12px) scale(.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .burbuja { animation: none; } }
+.adjudicar { border: 2px solid var(--lymon) !important; }
