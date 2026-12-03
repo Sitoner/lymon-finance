@@ -134,7 +134,6 @@ h2 { font-size: 15px; margin: 0 0 12px; }
 .grid { display: grid; gap: 16px; }
 .g-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .g-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.g-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .stack { display: flex; flex-direction: column; gap: 16px; }
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 
@@ -224,7 +223,7 @@ select.cat.vacio { border-color: var(--warning); background: var(--warning-soft)
   .side-cerrar { display: grid; place-items: center; }
   .main { padding: 20px 16px 40px; }
   h1 { font-size: 24px; }
-  .g-2, .g-3, .g-4 { grid-template-columns: 1fr; }
+  .g-2, .g-4 { grid-template-columns: 1fr; }
 }
 
 /* ===================== Estilo moderno (v2) ===================== */

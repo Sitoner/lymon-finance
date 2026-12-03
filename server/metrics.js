@@ -319,6 +319,11 @@ export async function prevision() {
   const ultimoMesReal = cf.meses.filter((m) => m < mesActual).pop() || cf.meses[cf.meses.length - 1];
   const gIdx = Object.fromEntries(cfG.meses.map((m, i) => [m, i]));
 
+  // Parte recurrente de lo facturado cada mes, para repartir los cobros reales entre recurrente y puntual
+  const partRec = {};
+  for (const r of await q(`SELECT substr(fecha, 1, 7) mes, SUM(CASE WHEN clase = 'recurrente' THEN base ELSE 0 END) rec, SUM(base) tot
+    FROM facturas WHERE clase != 'excluida' GROUP BY 1`)) if (Number(r.tot) > 0) partRec[r.mes] = Number(r.rec) / Number(r.tot);
+
   // Real mes a mes (ingresos = cobros de ventas, gastos = gasto operativo, caja = saldo del banco)
   const historico = cf.meses.filter((m) => m <= ultimoMesReal).map((mes) => {
     const i = gIdx[mes];
@@ -327,7 +332,8 @@ export async function prevision() {
       if (d.tipo === 'Cobros' && d.grupo === 'Ventas') ingresos += d.valores[i];
       else if (esGastoOperativo(d)) { gastos -= d.valores[i]; if (esPagoSocio(d.subgrupo)) socios -= d.valores[i]; }
     }
-    return { mes, ingresos: r2(ingresos), gastos: r2(gastos), socios: r2(socios), resultado: r2(ingresos - gastos), caja: cf.saldoFin[cf.meses.indexOf(mes)] };
+    const recurrente = r2(ingresos * (partRec[mes] ?? 1));
+    return { mes, ingresos: r2(ingresos), recurrente, puntual: r2(ingresos - recurrente), gastos: r2(gastos), socios: r2(socios), resultado: r2(ingresos - gastos), caja: cf.saldoFin[cf.meses.indexOf(mes)] };
   });
 
   // Supuestos del simulador (se crean una vez a partir de la previsión anterior)

@@ -60,11 +60,6 @@ export function simular(s, base) {
     const b = Number(g.coste) || 0;
     return { base: t.base + b, iva: t.iva + (b * (Number(g.iva) || 0)) / 100, irpf: t.irpf + (b * (Number(g.irpf) || 0)) / 100 };
   }, { base: 0, iva: 0, irpf: 0 });
-  // La parte de Personal (nóminas de empleados, Seguridad Social…), para enseñarla junto a los socios
-  const fijoPersonal = (partidasGasto || []).filter((g) => g.grupo === 'Personal').reduce((t, g) => {
-    const b = Number(g.coste) || 0;
-    return { base: t.base + b, iva: t.iva + (b * (Number(g.iva) || 0)) / 100 };
-  }, { base: 0, iva: 0 });
   const filas = [];
   const ivaMes = { ...(base.ivaMesesReales || {}) };
   let compensar = base.compensarIva || 0;
@@ -142,18 +137,9 @@ export function simular(s, base) {
     const resultado = ingresos - gastos;
     caja += resultado - hacienda;
     const bajas = Math.min(pagando, Number(s.bajasMes) || 0);
-    filas.push({ mes, restaurantesInicio: pagando, vendidos, nuevos, bajas, cuotas, puestas, ingresoExtra, gastoExtra, ingresos, gastos, generales, costeGenerales: g.base,
-      socios: deSocios('banco'), costeSocios: deSocios('costeReal'), margen,
-      // Cuenta del mes separando lo que es sin IVA del IVA, que solo pasa por la caja camino de Hacienda
-      cuenta: {
-        recurrente: { base: pagando * ticket, iva: (pagando * ticket * ivaVentas) / 100 },
-        puestas: { base: vendidos * (Number(s.precioPuestaMarcha) || 0), iva: (vendidos * (Number(s.precioPuestaMarcha) || 0) * ivaVentas) / 100 },
-        ingresoExtra,
-        gastos: { base: g.base - fijoPersonal.base, iva: g.iva - fijoPersonal.iva },
-        personal: { base: fijoPersonal.base + deSocios('costeReal'), iva: fijoPersonal.iva + deSocios('iva') },
-        ivaNeto: ivaMes[mes].rep - ivaMes[mes].sop,
-        retenciones: ivaMes[mes].ret,
-      }, resultado, hacienda, sociedades, caja, ajustes: activos.map((a) => a.concepto) });
+    filas.push({ mes, restaurantesInicio: pagando, vendidos, nuevos, bajas, cuotas, puestas, ingresoExtra, gastoExtra, ingresos,
+      recurrente: cuotas, puntual: puestas + ingresoExtra, gastos, generales, costeGenerales: g.base,
+      socios: deSocios('banco'), costeSocios: deSocios('costeReal'), margen, resultado, hacienda, sociedades, caja, ajustes: activos.map((a) => a.concepto) });
     restaurantes = pagando - bajas;
   }
 
