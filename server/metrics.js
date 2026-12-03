@@ -320,30 +320,27 @@ export async function prevision() {
   const ultimoMesReal = cf.meses.filter((m) => m < mesActual).pop() || cf.meses[cf.meses.length - 1];
   const gIdx = Object.fromEntries(cfG.meses.map((m, i) => [m, i]));
 
-  // Parte recurrente de lo facturado cada mes, para repartir los cobros reales entre recurrente y puntual
-  // y el IVA real de lo facturado ese mes (total / base), para quitárselo a los cobros
-  const partRec = {}, conIvaMes = {};
-  let fBase = 0, fTotal = 0;
-  for (const r of await q(`SELECT substr(fecha, 1, 7) mes, SUM(CASE WHEN clase = 'recurrente' THEN base ELSE 0 END) rec, SUM(base) tot, SUM(COALESCE(total, base)) tot_iva
-    FROM facturas WHERE clase != 'excluida' GROUP BY 1`)) {
-    const b = Number(r.tot) || 0, t = Number(r.tot_iva) || 0;
-    if (b > 0) { partRec[r.mes] = Number(r.rec) / b; conIvaMes[r.mes] = t / b; fBase += b; fTotal += t; }
-  }
-  const conIvaMedio = fBase > 0 ? fTotal / fBase : 1.21;
+  // Ingresos reales: lo facturado sin IVA, igual que en «Ingresos y MRR» (MRR recurrente + puntual de cada mes).
+  // Antes de la primera factura, los cobros de ventas del banco sin el 21 % de IVA
+  const ingH = await ingresos();
+  const hIdx = Object.fromEntries((ingH.meses || []).map((m, i) => [m, i]));
   const cIdx = Object.fromEntries(cf.meses.map((m, i) => [m, i]));
 
-  // Real mes a mes, sin IVA (ingresos = cobros de ventas, gastos = gasto operativo con el IVA de su categoría quitado,
-  // caja = saldo del banco)
+  // Real mes a mes, sin IVA (gastos = gasto operativo con el IVA de su categoría quitado, caja = saldo del banco)
   const historico = cf.meses.filter((m) => m <= ultimoMesReal).map((mes) => {
-    const i = gIdx[mes], ic = cIdx[mes];
-    let ingresos = 0, gastos = 0, socios = 0;
-    for (const d of cf.desglose) if (d.tipo === 'Cobros' && d.grupo === 'Ventas') ingresos += d.valores[ic];
-    ingresos /= conIvaMes[mes] ?? conIvaMedio;
+    const i = gIdx[mes], j = hIdx[mes];
+    let recurrente, puntual;
+    if (j !== undefined) { recurrente = ingH.mrr[j]; puntual = ingH.puntual[j]; } else {
+      let cobros = 0;
+      for (const d of cf.desglose) if (d.tipo === 'Cobros' && d.grupo === 'Ventas') cobros += d.valores[cIdx[mes]];
+      recurrente = cobros / 1.21; puntual = 0;
+    }
+    const ingresos_ = recurrente + puntual;
+    let gastos = 0, socios = 0;
     for (const d of i === undefined ? [] : cfG.desglose) {
       if (esGastoOperativo(d)) { gastos -= d.valores[i]; if (esPagoSocio(d.subgrupo)) socios -= d.valores[i]; }
     }
-    const recurrente = r2(ingresos * (partRec[mes] ?? 1));
-    return { mes, ingresos: r2(ingresos), recurrente, puntual: r2(ingresos - recurrente), gastos: r2(gastos), socios: r2(socios), resultado: r2(ingresos - gastos), caja: cf.saldoFin[cf.meses.indexOf(mes)] };
+    return { mes, ingresos: r2(ingresos_), recurrente: r2(recurrente), puntual: r2(puntual), gastos: r2(gastos), socios: r2(socios), resultado: r2(ingresos_ - gastos), caja: cf.saldoFin[cf.meses.indexOf(mes)] };
   });
 
   // Supuestos del simulador (se crean una vez a partir de la previsión anterior)
