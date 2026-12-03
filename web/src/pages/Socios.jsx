@@ -232,7 +232,7 @@ function Condiciones({ socios, guardar }) {
           <button className="btn sm" onClick={() => setVer(!ver)}>{ver ? 'Ocultar' : `Ver (${socios.length})`}</button>
         </div>
       </div>
-      <p className="muted" style={{ margin: '4px 0 0' }}>Contrato general: 100 € por alta y 30 % si llevan el soporte. Digifud: escala por locales activos de cada cuenta y 3 meses de carencia.</p>
+      <p className="muted" style={{ margin: '4px 0 0' }}>Por defecto: 100 € por alta si solo traen el cliente, o su % si llevan el soporte (30 % distribuidor TPV, 20 % consultora). Digifud: 25 % y 3 meses de carencia.</p>
       {ver && (
         <div className="tbl-wrap" style={{ marginTop: 12 }}>
           <table>

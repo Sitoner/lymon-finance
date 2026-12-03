@@ -2,7 +2,7 @@
 //
 // Contrato general de distribuidor: 100 € (sin IVA) por cada cliente cerrado que trae → partida Ventas,
 // y, si además lleva el soporte de primer nivel, un % de los ingresos netos de ese cliente → partida Soporte.
-// Se liquida por trimestres. Cada socio guarda sus condiciones (Digifud: escala por locales y 3 meses de carencia).
+// Se liquida por trimestres. Cada socio guarda sus condiciones (Digifud: 25 % y 3 meses de carencia).
 //
 // El dinero sale de las facturas reales (Beel), no del importe del trato en Pipedrive: si un cliente cambia de plan
 // o se da de baja, la liquidación cambia sola. Para los meses del trimestre que aún no tienen facturas, se prevé
@@ -18,15 +18,14 @@ export const PARTIDAS = {
 // % de soporte por defecto: el distribuidor de TPV instala, cobra la instalación y lleva todo el soporte (30 %);
 // la consultora no instala hardware pero también lleva todo el soporte de sus clientes (20 %)
 export const PCT_POR_TIPO = { distribuidor: 30, consultora: 20 };
-const ESCALA_DIGIFUD = [{ desde: 1, pct: 30 }, { desde: 4, pct: 25 }, { desde: 7, pct: 20 }, { desde: 15, pct: 15 }];
 
 // Socios de partida (Pipedrive, 2026-10-29). Solo se cargan si la tabla está vacía.
 const SOCIOS_INICIALES = [
   ...['Jumper Ingenieros', 'Regismatic', 'Euro-Reg', 'Sistemas Albacete', 'Morales Gispert', 'Comput-PRO', 'RamtSoft', 'Shoftore',
     'Frinsec', 'Chirino Registradoras', 'ITS Informática', 'Viladomat', 'TECO', 'Regna Murcia', 'Conil Informática', 'Gestión Táctil',
     'NosoloPC', 'Regysistem'].map((nombre) => ({ nombre, tipo: 'distribuidor', modelo: 'fijo', pct: 30, carencia: 0 })),
-  { nombre: 'Digifud', tipo: 'consultora', modelo: 'escala', pct: 30, escala: ESCALA_DIGIFUD, carencia: 3,
-    notas: 'Contrato propio (firmado 2026-07-07): % de ingresos netos según locales activos de cada cuenta, 3 meses de carencia desde el primer local.' },
+  { nombre: 'Digifud', tipo: 'consultora', modelo: 'fijo', pct: 25, carencia: 3,
+    notas: 'Contrato propio: 25 % de los ingresos netos de sus clientes, 3 meses de carencia desde el primer local.' },
 ];
 
 export async function sembrarSocios() {
