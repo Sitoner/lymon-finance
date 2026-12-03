@@ -235,6 +235,10 @@ ruta('POST', '/clientes/socios', async ({ body }) => {
   const id = await guardarSocio(null, body || {}).catch((e) => { throw new Fallo(e.message); });
   return { ...(await clientes()), nuevoSocio: id };
 });
+ruta('PATCH', '/clientes/socios/:id', async ({ params, body }) => {
+  await guardarSocio(Number(params.id), body || {}).catch((e) => { throw new Fallo(e.message); });
+  return clientes();
+});
 ruta('POST', '/socios', async ({ body, query }) => {
   await guardarSocio(null, body || {}).catch((e) => { throw new Fallo(e.message); });
   return panelSocios(query.t);

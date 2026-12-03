@@ -43,6 +43,9 @@ export default function Clientes({ avisar, recargar, anio }) {
       recargar();
     } catch (e) { avisar(e.message, true); }
   };
+  const guardarTrato = async (socio, cambios) => {
+    try { setD(await api.patch(`/api/clientes/socios/${socio.id}`, cambios)); recargar(); } catch (e) { avisar(e.message, true); }
+  };
   const crearSocio = async () => {
     if (!nuevoSocio?.nombre?.trim()) return;
     try {
@@ -148,9 +151,11 @@ export default function Clientes({ avisar, recargar, anio }) {
         </div>
         <div className="kpi-foot">
           Solo trae el cliente: cobra 100 € por el alta y el soporte es de Lymon. Lleva el soporte: instala, cobra la instalación y atiende al cliente, y cobra su % de la cuota
-          (30 % distribuidor, 20 % consultora, salvo contrato propio). Cuota sin IVA del último mes facturado.
+          (30 % distribuidor, 20 % consultora, salvo trato propio). Para un % distinto con un cliente concreto, escríbelo al lado. Cuota sin IVA del último mes facturado.
         </div>
       </div>
+
+      <Tratos socios={d.socios} clientes={d.clientes} onGuardar={guardarTrato} />
     </div>
   );
 }
@@ -159,7 +164,7 @@ function FilaCliente({ x, socios, onGuardar, onNuevoSocio }) {
   const s = socios.find((y) => y.id === x.socio_id);
   const cambiarSocio = (v) => {
     if (v === 'nuevo') return onNuevoSocio();
-    onGuardar({ socio_id: v ? Number(v) : null, soporte: v ? 'socio' : 'lymon' });
+    onGuardar({ socio_id: v ? Number(v) : null, soporte: v ? 'socio' : 'lymon', pct: null });
   };
   return (
     <tr style={{ opacity: x.activo ? 1 : 0.6 }}>
@@ -189,13 +194,23 @@ function FilaCliente({ x, socios, onGuardar, onNuevoSocio }) {
       </td>
       <td>
         {x.socio_id ? (
-          <select value={x.soporte} onChange={(e) => onGuardar({ soporte: e.target.value })}>
-            <option value="socio">Lleva el soporte ({s?.modelo === 'escala' ? 'escala' : `${fNum(x.pct ?? s?.pct ?? 0)} %`})</option>
-            <option value="lymon">Solo trae el cliente ({fEur(s?.alta ?? 100)})</option>
-          </select>
+          <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+            <select value={x.soporte} onChange={(e) => onGuardar({ soporte: e.target.value })}>
+              <option value="socio">Lleva el soporte</option>
+              <option value="lymon">Solo trae el cliente ({fEur(s?.alta ?? 100)})</option>
+            </select>
+            {x.soporte === 'socio' && (
+              <span className="campo" title={`% de la cuota para este cliente. Vacío = el del trato con ${s?.nombre || 'el socio'}`}>
+                <Editable valor={x.pct ?? ''} ancho={52} tipo="number" placeholder={s?.modelo === 'escala' ? 'esc.' : String(s?.pct ?? '')}
+                  onGuardar={(v) => onGuardar({ pct: v === '' ? null : Number(v) })} />
+                <span className="muted">%</span>
+                {x.pct !== null && x.pct !== undefined && <span className="badge" title="Distinto del trato general">especial</span>}
+              </span>
+            )}
+          </span>
         ) : <span className="muted">—</span>}
       </td>
-      <td><Cuenta valor={x.cuenta || ''} onGuardar={(cuenta) => onGuardar({ cuenta })} /></td>
+      <td><Editable valor={x.cuenta || ''} ancho={120} placeholder="—" titulo="Marca con varias sociedades: pon el mismo nombre en todas" onGuardar={(cuenta) => onGuardar({ cuenta })} /></td>
     </tr>
   );
 }
@@ -215,7 +230,7 @@ function NuevoSocio({ v, onChange, onCrear, onCancelar }) {
       </div>
       <div className="kpi-foot">
         {v.tipo === 'distribuidor' ? 'Distribuidor de TPV: instala, cobra la instalación y lleva todo el soporte → 30 % de la cuota.' : 'Consultora: lleva todo el soporte de sus clientes → 20 % de la cuota.'}
-        {' '}Si solo trae el cliente, 100 € por alta. Las condiciones se cambian en Socios.
+        {' '}Si solo trae el cliente, 100 € por alta. El trato se puede cambiar después, abajo del todo.
         {v.para && ' Al crearlo, el cliente queda asignado a este socio.'}
       </div>
     </div>
@@ -262,12 +277,62 @@ function agrupar(clientes) {
   return out;
 }
 
-function Cuenta({ valor, onGuardar }) {
-  const [v, setV] = useState(valor);
-  useEffect(() => setV(valor), [valor]);
-  const fin = () => { if (v.trim() !== valor) onGuardar(v.trim()); };
+// Campo que guarda al salir (o con Enter) solo si ha cambiado
+function Editable({ valor, onGuardar, ancho = 80, tipo = 'text', placeholder, titulo }) {
+  const [v, setV] = useState(String(valor ?? ''));
+  useEffect(() => setV(String(valor ?? '')), [valor]);
+  const fin = () => { const t = v.trim(); if (t !== String(valor ?? '')) onGuardar(t); };
   return (
-    <input type="text" value={v} placeholder="—" style={{ width: 120 }} title="Marca con varias sociedades: pon el mismo nombre en todas"
+    <input type={tipo} min={0} value={v} placeholder={placeholder} title={titulo} style={{ width: ancho }}
       onChange={(e) => setV(e.target.value)} onBlur={fin} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+  );
+}
+
+// El trato con cada distribuidor o consultora: lo que cobra por alta y por llevar el soporte, y la carencia
+function Tratos({ socios, clientes, onGuardar }) {
+  const [ver, setVer] = useState(false);
+  const [todos, setTodos] = useState(false);
+  const n = (id) => clientes.filter((c) => c.socio_id === id && c.activo).length;
+  const lista = socios.filter((s) => todos || s.activo).sort((a, b) => n(b.id) - n(a.id) || a.nombre.localeCompare(b.nombre));
+  return (
+    <div className="card">
+      <div className="chart-title">
+        <h2 style={{ margin: 0 }}>Trato con cada distribuidor y consultora</h2>
+        <button className="btn sm" onClick={() => setVer(!ver)}>{ver ? 'Ocultar' : `Ver y cambiar (${socios.filter((s) => s.activo).length})`}</button>
+      </div>
+      <p className="muted" style={{ margin: '4px 0 0' }}>Lo acordado con cada uno. Vale para todos sus clientes, salvo los que tienen un % especial en la lista de arriba.</p>
+      {ver && (
+        <>
+          <div className="tbl-wrap" style={{ marginTop: 12 }}>
+            <table>
+              <thead><tr><th>Socio</th><th className="n">Clientes</th><th>Tipo</th><th>Si lleva el soporte</th><th>Si solo trae el cliente</th><th>Carencia</th><th>Notas del trato</th><th>Activo</th></tr></thead>
+              <tbody>
+                {lista.map((s) => (
+                  <tr key={s.id} style={{ opacity: s.activo ? 1 : 0.55 }}>
+                    <td><Editable valor={s.nombre} ancho={150} onGuardar={(nombre) => nombre && onGuardar(s, { nombre })} /></td>
+                    <td className="n">{n(s.id) || <span className="muted">0</span>}</td>
+                    <td>
+                      <select value={s.tipo} onChange={(e) => onGuardar(s, { tipo: e.target.value })}>
+                        <option value="distribuidor">Distribuidor TPV</option><option value="consultora">Consultora</option>
+                      </select>
+                    </td>
+                    <td>
+                      {s.modelo === 'escala'
+                        ? <span>escala por locales <button className="btn sm ghost" onClick={() => onGuardar(s, { modelo: 'fijo' })}>pasar a % fijo</button></span>
+                        : <span className="campo"><Editable valor={s.pct} ancho={56} tipo="number" onGuardar={(v) => v !== '' && onGuardar(s, { pct: Number(v) })} /><span className="muted">% de la cuota</span></span>}
+                    </td>
+                    <td><span className="campo"><Editable valor={s.alta} ancho={64} tipo="number" onGuardar={(v) => v !== '' && onGuardar(s, { alta: Number(v) })} /><span className="muted">€ por alta</span></span></td>
+                    <td><span className="campo"><Editable valor={s.carencia} ancho={48} tipo="number" onGuardar={(v) => onGuardar(s, { carencia: Number(v) || 0 })} /><span className="muted">meses</span></span></td>
+                    <td><Editable valor={s.notas || ''} ancho={220} placeholder="p. ej. firmado el 7/7/2026…" onGuardar={(notas) => onGuardar(s, { notas })} /></td>
+                    <td><input type="checkbox" checked={s.activo} onChange={(e) => onGuardar(s, { activo: e.target.checked })} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <label className="row muted" style={{ gap: 6, marginTop: 8, fontSize: 13 }}><input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} /> Ver también los inactivos</label>
+        </>
+      )}
+    </div>
   );
 }
