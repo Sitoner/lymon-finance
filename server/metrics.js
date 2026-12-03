@@ -392,9 +392,23 @@ export async function prevision() {
   const ritmoActual = Math.round(ingSinIva.puntualClientes.slice(-3).reduce((a, b) => a + b, 0) / Math.max(1, Math.min(3, ingSinIva.puntualClientes.length)));
   // Semanas desde la venta hasta la puesta en marcha (antes se guardaba en meses)
   if (s.semanas === undefined) { s = { ...s, semanas: Math.round((s.retraso ?? 1) * 4) }; await setAjuste('simulacion', s); }
+  // Locales que pagan hoy e ingreso medio por local (sin IVA), sacados de las facturas recurrentes del último mes real
+  // con dato (o del último mes que lo tenga): la simulación parte de aquí y los locales nuevos entran con esa media
+  const idxReal = (arr) => {
+    let i = ingSinIva.meses.indexOf(ultimoMesReal);
+    if (i < 0) i = arr.length - 1;
+    while (i >= 0 && (arr[i] == null || !arr[i])) i--;
+    return i;
+  };
+  const iLoc = idxReal(ingSinIva.locales || []);
+  const localesHoy = iLoc >= 0 ? ingSinIva.locales[iLoc] : null;
+  const ticketReal = iLoc >= 0 && ingSinIva.ticketLocal?.[iLoc] ? ingSinIva.ticketLocal[iLoc] : null;
   const base = {
     mesInicio,
     ritmoActual,
+    localesHoy,
+    ticketReal,
+    mesLocales: iLoc >= 0 ? ingSinIva.meses[iLoc] : null,
     cajaInicial: historico.length ? historico[historico.length - 1].caja : 0,
     tipos: await tiposMedios(iva.movs),
     ivaMesesReales,

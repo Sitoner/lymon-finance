@@ -69,15 +69,17 @@ export default function Prevision({ datos, recargar, avisar }) {
             ayuda={`la cuota empieza ${s.semanas ?? 4} ${(s.semanas ?? 4) === 1 ? 'semana' : 'semanas'} después de la venta (≈ ${fNum((s.semanas ?? 4) / 4.345)} meses); mientras, empiezan a pagar los ya vendidos (${fNum(pv.base.ritmoActual)} al mes)`} />
           <Control label="Bajas al mes" valor={s.bajasMes ?? 0} min={0} max={15} paso={1} onChange={(v) => cambiar({ bajasMes: v })} formato={fNum}
             ayuda="locales que dejan de pagar cada mes" />
-          <Control label="Ticket medio por local (+ IVA)" valor={s.ticketMedio} min={20} max={250} paso={0.5} onChange={(v) => cambiar({ ticketMedio: v })} formato={(v) => fEur(v)}
-            ayuda={`cuota mensual media por local${datos.ingresos.ticketLocal?.slice(-1)[0] ? ` · real: ${fEur(datos.ingresos.ticketLocal.slice(-1)[0])}` : ''}`} />
           <Control label="Puesta en marcha (+ IVA)" valor={s.precioPuestaMarcha} min={0} max={800} paso={10} onChange={(v) => cambiar({ precioPuestaMarcha: v })} formato={(v) => fEur(v)}
             ayuda="por local nuevo" />
           <div className="row" style={{ justifyContent: 'space-between', alignSelf: 'center' }}>
-            <label className="row" style={{ gap: 8 }}>
-              Locales hoy
-              <input type="number" value={s.restaurantes} min={0} style={{ width: 90 }} onChange={(e) => cambiar({ restaurantes: Number(e.target.value) || 0 })} />
-            </label>
+            <div>
+              <div>Locales pagando hoy: <b>{pv.base.localesHoy != null ? fNum(pv.base.localesHoy) : fNum(s.restaurantes)}</b></div>
+              <div className="kpi-foot" style={{ marginTop: 0 }}>
+                {pv.base.ticketReal != null
+                  ? <>ingreso medio real: {fEur(pv.base.ticketReal)} + IVA por local · facturas de {fMesLargo(pv.base.mesLocales).toLowerCase()}; los locales nuevos entran con esta media</>
+                  : <>sin facturas con el nombre del local: se usan los últimos datos guardados ({fEur(s.ticketMedio)} + IVA por local)</>}
+              </div>
+            </div>
             <label className="row" style={{ gap: 8 }}>
               <input type="checkbox" checked={!!s.incluirHacienda} onChange={(e) => cambiar({ incluirHacienda: e.target.checked ? 1 : 0 })} />
               Restar pagos a Hacienda
@@ -105,7 +107,7 @@ export default function Prevision({ datos, recargar, avisar }) {
       </div>
 
       {r.primerMesNegativo && (
-        <div className="alert bad"><div><b>Con estos supuestos te quedas sin caja en {nombreMes(r.primerMesNegativo).toLowerCase()}</b>Prueba a subir los locales nuevos o el ticket, o a bajar el gasto, para ver qué hace falta para evitarlo.</div></div>
+        <div className="alert bad"><div><b>Con estos supuestos te quedas sin caja en {nombreMes(r.primerMesNegativo).toLowerCase()}</b>Prueba a subir los locales vendidos al mes o a bajar el gasto, para ver qué hace falta para evitarlo.</div></div>
       )}
 
       <div className="card">
@@ -195,7 +197,7 @@ export default function Prevision({ datos, recargar, avisar }) {
         </div>
       )}
       <div className="kpi-foot">
-        Ingresos = locales pagando × ticket + locales vendidos × puesta en marcha, más el IVA medio real de tus ventas ({fNum(pv.base.tipos.ivaVentas)} %).
+        Ingresos = locales pagando × ingreso medio real por local + locales vendidos × puesta en marcha, más el IVA medio real de tus ventas ({fNum(pv.base.tipos.ivaVentas)} %).
         Gastos = cada línea de gasto con su IVA real, más lo que se paga a los socios (por factura con IVA y menos IRPF; por nómina menos IRPF, y la cuota si la paga la empresa).
         Hacienda: IVA y retenciones de cada trimestre, pagados en enero, abril, julio y octubre; y el Impuesto de Sociedades al {fNum(pv.base.sociedades?.tipo ?? 15)} % del beneficio sin IVA de cada año (real hasta hoy + margen previsto), en julio del año siguiente, con sus pagos a cuenta en abril, octubre y diciembre si el año anterior salió cuota{Object.keys(pv.base.pagosPendientes || {}).length ? ` (incluye el pago pendiente de ${Object.entries(pv.base.pagosPendientes).map(([m, v]) => `${fEur(v)} en ${fMesLargo(m).toLowerCase()}`).join(', ')})` : ''}.
       </div>
@@ -240,22 +242,23 @@ function GastoPrevisto({ gastos, socios, conceptos, meses, onGastos, onSocios, p
   const deDep = (dep) => gastos.filter((g) => (DEPARTAMENTOS.includes(g.grupo) ? g.grupo : 'Generales') === dep);
   const mesHoy = meses[0];
   const sumaBanco = (lista) => lista.filter((g) => !g.desactivado).reduce((a, g) => a + bancoDe(g), 0);
-  const bancoSocios = socios.filter((so) => socioActivo(so, mesHoy)).reduce((a, so) => a + pagoSocio(so).banco, 0);
-  const totalBanco = sumaBanco(gastos) + bancoSocios;
+  // Socios: lo que cuestan a Lymon (bruto de la nómina o base de la factura, con su IRPF dentro); el IVA de su factura se recupera
+  const costeSocios = socios.filter((so) => socioActivo(so, mesHoy)).reduce((a, so) => a + pagoSocio(so).costeReal, 0);
+  const totalBanco = sumaBanco(gastos) + costeSocios;
   const q = buscar.trim().toLowerCase();
 
   return (
     <div className="card">
       <div className="chart-title">
-        <h2 style={{ margin: 0 }}>Gasto previsto al mes <span className="muted" style={{ fontWeight: 500, fontSize: 14 }}>lo que sale del banco</span></h2>
+        <h2 style={{ margin: 0 }}>Gasto previsto al mes <span className="muted" style={{ fontWeight: 500, fontSize: 14 }}>gastos con IVA · socios por lo que cuestan</span></h2>
         <b style={{ fontSize: 20 }}>{fEur(totalBanco)}</b>
       </div>
       <div className="kpi-foot" style={{ marginTop: -6, marginBottom: 6 }}>
-        Elige de la lista los pagos que se repiten y pon lo que esperas pagar en cada uno, tal cual sale del banco. A los socios, su coste acordado: la app calcula lo que sale del banco.
+        Elige de la lista los pagos que se repiten y pon lo que esperas pagar en cada uno, tal cual sale del banco. Los socios suman lo que cuestan a Lymon (su IRPF incluido, que se paga a Hacienda cada trimestre); el IVA de sus facturas no suma porque se recupera.
       </div>
       {DEPARTAMENTOS.map((dep) => {
         const lineas = deDep(dep), esPersonal = dep === 'Personal';
-        const subBanco = sumaBanco(lineas) + (esPersonal ? bancoSocios : 0);
+        const subBanco = sumaBanco(lineas) + (esPersonal ? costeSocios : 0);
         const abierto = abiertos[dep] ?? esPersonal;
         const lista = conceptos.filter((t) => t.grupo === dep && (!q || `${t.nombre} ${t.subgrupo}`.toLowerCase().includes(q)));
         const resumen = esPersonal
@@ -343,7 +346,7 @@ function Socios({ socios, meses, onChange }) {
         <b style={{ fontSize: 13.5 }}>Socios</b>
         <button className="btn sm" onClick={nuevo}>+ Añadir socio</button>
       </div>
-      <div className="kpi-foot" style={{ marginTop: 0, marginBottom: 6 }}>Coste = base de su factura o bruto de su nómina. Para cambiar a nómina desde un mes, usa «Cambiar desde…».</div>
+      <div className="kpi-foot" style={{ marginTop: 0, marginBottom: 6 }}>Pon lo que cuesta cada socio: el bruto de su nómina o la base de su factura (sin IVA). Para cambiar a nómina desde un mes, usa «Cambiar desde…».</div>
       {!socios.length && <div className="muted">Sin socios todavía.</div>}
       {socios.map((so) => {
         const p = pagoSocio(so), nomina = so.modalidad === 'nomina';
@@ -372,7 +375,8 @@ function Socios({ socios, meses, onChange }) {
               </select>
               <button className="btn sm ghost" style={{ padding: '0 4px', textDecoration: 'underline' }} onClick={() => duplicar(so)}>Cambiar desde…</button>
               <span style={{ marginLeft: 'auto' }}>
-                le llegan <b>{fEur(p.alSocio)}</b>{!nomina && <> (con {fEur(p.iva)} de IVA, que se recupera)</>} · coste real <b>{fEur(p.costeReal)}</b>
+                cuesta a Lymon <b>{fEur(p.costeReal)}</b> · le llegan <b>{fEur(p.alSocio)}</b> · a Hacienda <b>{fEur(p.retencion)}</b> <span className="muted">(IRPF, cada trimestre)</span>
+                {!nomina && <div className="muted" style={{ textAlign: 'right' }}>lo que le llega incluye {fEur(p.iva)} de IVA, que Lymon recupera en el trimestre</div>}
               </span>
             </div>
           </div>

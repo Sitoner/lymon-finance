@@ -63,7 +63,9 @@ export function simular(s, base) {
   const filas = [];
   const ivaMes = { ...(base.ivaMesesReales || {}) };
   let compensar = base.compensarIva || 0;
-  let restaurantes = Number(s.restaurantes) || 0;
+  // Locales e ingreso medio por local: los reales (base) si los hay; si no, los supuestos guardados
+  let restaurantes = Number(base.localesHoy ?? s.restaurantes) || 0;
+  const ticket = Number(base.ticketReal ?? s.ticketMedio) || 0;
   let caja = base.cajaInicial;
   // Impuesto de Sociedades: beneficio de cada año (el real hasta hoy + el margen previsto) al tipo elegido.
   // Se paga en julio del año siguiente (modelo 200), menos lo adelantado en los pagos a cuenta (modelo 202: 18 % de la
@@ -82,7 +84,7 @@ export function simular(s, base) {
     const vendidos = Number(s.nuevosMes) || 0;
     const nuevos = empiezanAPagar(k, vendidos, Number(base.ritmoActual ?? vendidos), Number(s.semanas ?? 4));
     const pagando = restaurantes + nuevos;
-    const cuotas = conIvaVentas(pagando * (Number(s.ticketMedio) || 0));
+    const cuotas = conIvaVentas(pagando * ticket);
     const puestas = conIvaVentas(vendidos * (Number(s.precioPuestaMarcha) || 0));
     const activos = ajustes.filter((a) => ajusteActivo(a, mes));
     const ingresoExtra = activos.filter((a) => a.efecto === 'ingreso').reduce((x, a) => x + Number(a.importe || 0), 0);
