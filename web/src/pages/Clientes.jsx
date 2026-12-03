@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, LabelList } from 'recharts';
 import { api } from '../api.js';
 import { Stat, Leyenda, useColores } from '../ui.jsx';
 import { fEur, fMes, fMesLargo, fNum } from '../format.js';
@@ -69,9 +69,10 @@ export default function Clientes({ avisar, recargar, anio }) {
   const bajasAnio = porMes.reduce((a, m) => a + m.bajas, 0);
   const socios = d.socios.filter((s) => s.activo);
   const q = buscar.trim().toLowerCase();
-  const lista = filas.filter((x) => (estado === 'todos' || (estado === 'activos' ? x.activo : !x.activo))
+  // Con un mes elegido se ven sus altas y sus bajas, estén activos o no
+  const lista = filas.filter((x) => (mesElegido || estado === 'todos' || (estado === 'activos' ? x.activo : !x.activo))
     && (!canal || x.canal === canal)
-    && (!mesElegido || (x.sociedades || [x]).some((y) => y.alta === mesElegido))
+    && (!mesElegido || (x.sociedades || [x]).some((y) => y.alta === mesElegido || y.baja === mesElegido))
     && (!q || `${x.cliente} ${x.socio || ''} ${(x.sociedades || []).map((y) => y.cliente).join(' ')}`.toLowerCase().includes(q)));
 
   return (
@@ -103,28 +104,36 @@ export default function Clientes({ avisar, recargar, anio }) {
 
       <div className="card">
         <div className="chart-title">
-          <h2 style={{ margin: 0 }}>Altas por mes</h2>
-          <Leyenda items={CANALES.map(([, v, col]) => ({ label: v, color: c[col] }))} />
+          <h2 style={{ margin: 0 }}>Altas y bajas por mes</h2>
+          <Leyenda items={[...CANALES.map(([, v, col]) => ({ label: v, color: c[col] })), { label: 'Bajas', color: c.critical }]} />
         </div>
-        <ResponsiveContainer width="100%" height={260}>
-          <BarChart data={porMes} margin={{ top: 10, right: 8, left: -18, bottom: 0 }} barCategoryGap="28%"
+        <ResponsiveContainer width="100%" height={300}>
+          <BarChart data={porMes.map((m) => ({ ...m, bajasNeg: -m.bajas }))} stackOffset="sign" margin={{ top: 20, right: 8, left: -18, bottom: 0 }} barCategoryGap="28%"
             onClick={(e) => e?.activeLabel && setMesElegido(mesElegido === e.activeLabel ? null : e.activeLabel)} style={{ cursor: 'pointer' }}>
             <CartesianGrid vertical={false} stroke={c.grid} />
             <XAxis dataKey="mes" tickFormatter={fMes} tick={{ fill: c['text-2'], fontSize: 12 }} axisLine={{ stroke: c.border }} tickLine={false} />
-            <YAxis allowDecimals={false} tick={{ fill: c['text-3'], fontSize: 12 }} axisLine={false} tickLine={false} />
+            <YAxis allowDecimals={false} tickFormatter={(v) => String(Math.abs(v))} tick={{ fill: c['text-3'], fontSize: 12 }} axisLine={false} tickLine={false} />
+            <ReferenceLine y={0} stroke={c.border} />
             <Tooltip cursor={{ fill: c.grid, opacity: 0.5 }} content={<TipAltas c={c} />} />
             {CANALES.map(([k, , col], i) => (
-              <Bar key={k} dataKey={k} stackId="a" fill={c[col]} radius={i === CANALES.length - 1 ? [4, 4, 0, 0] : 0} isAnimationActive={false} />
+              <Bar key={k} dataKey={k} stackId="a" fill={c[col]} radius={i === CANALES.length - 1 ? [4, 4, 0, 0] : 0} isAnimationActive={false}>
+                {i === CANALES.length - 1 && (
+                  <LabelList dataKey="altas" position="top" formatter={(v) => (v ? `+${v}` : '')} style={{ fill: c['text-2'], fontSize: 12, fontWeight: 650 }} />
+                )}
+              </Bar>
             ))}
+            <Bar dataKey="bajasNeg" stackId="a" fill={c.critical} radius={[0, 0, 4, 4]} isAnimationActive={false}>
+              <LabelList dataKey="bajas" position="bottom" formatter={(v) => (v ? `−${v}` : '')} style={{ fill: c.critical, fontSize: 12, fontWeight: 650 }} />
+            </Bar>
           </BarChart>
         </ResponsiveContainer>
-        <div className="kpi-foot">Pulsa un mes para ver sus altas en la lista.</div>
+        <div className="kpi-foot">Arriba, los clientes nuevos de cada mes por canal; abajo, en rojo, las bajas. Pulsa un mes para ver sus altas y bajas en la lista.</div>
       </div>
 
       <div className="card">
         <div className="chart-title">
           <h2 style={{ margin: 0 }}>
-            {mesElegido ? <>Altas de {nombreMes(mesElegido).toLowerCase()} <button className="btn sm ghost" onClick={() => setMesElegido(null)}>✕ ver todos</button></> : 'Lista de clientes'}
+            {mesElegido ? <>Altas y bajas de {nombreMes(mesElegido).toLowerCase()} <button className="btn sm ghost" onClick={() => setMesElegido(null)}>✕ ver todos</button></> : 'Lista de clientes'}
           </h2>
           <div className="row">
             <input type="search" placeholder="Buscar cliente o socio…" value={buscar} onChange={(e) => setBuscar(e.target.value)} style={{ width: 200 }} />
@@ -249,7 +258,8 @@ function TipAltas({ active, payload, label, c }) {
       <div className="tip-r" style={{ fontWeight: 650 }}><span>Altas</span><span>{d.altas}</span></div>
       {d.bajas > 0 && <div className="tip-r"><span>Bajas</span><span>{d.bajas}</span></div>}
       <div className="tip-r"><span>Activos a fin de mes</span><span>{d.activos}</span></div>
-      {d.clientesAlta.length > 0 && <div className="muted" style={{ marginTop: 4, maxWidth: 260 }}>{d.clientesAlta.join(', ')}</div>}
+      {d.clientesAlta.length > 0 && <div className="muted" style={{ marginTop: 4, maxWidth: 260 }}>Nuevos: {d.clientesAlta.join(', ')}</div>}
+      {d.clientesBaja.length > 0 && <div style={{ marginTop: 4, maxWidth: 260, color: 'var(--critical)' }}>Bajas: {d.clientesBaja.join(', ')}</div>}
     </div>
   );
 }
