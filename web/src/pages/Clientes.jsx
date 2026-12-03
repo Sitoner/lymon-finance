@@ -104,7 +104,7 @@ export default function Clientes({ avisar, recargar, anio }) {
       <div className="page-head">
         <div>
           <h1>Clientes</h1>
-          <div className="sub">Clientes nuevos y bajas de cada mes. Un cliente es nuevo el mes de su primera cuota y es baja el mes siguiente a la última. Los distribuidores, consultoras y referidos se dan de alta en Socios.</div>
+          <div className="sub">Clientes nuevos y bajas de cada mes. Un cliente es nuevo el mes de su primera cuota y es baja el mes siguiente a la última. Los distribuidores, consultoras y referidos se dan de alta en Canales de venta.</div>
         </div>
       </div>
 
@@ -207,7 +207,7 @@ export default function Clientes({ avisar, recargar, anio }) {
         </div>
         <div className="kpi-foot">
           Solo venta: 100 € por el alta; Lymon instala y da el soporte. Instalación + soporte: el socio instala, cobra la instalación y atiende al cliente, y se lleva su % de la cuota
-          (el de su trato en Socios). Para un % distinto con un cliente concreto, escríbelo al lado. Cuota sin IVA del último mes facturado.
+          (el de su trato en Canales de venta). Para un % distinto con un cliente concreto, escríbelo al lado. Cuota sin IVA del último mes facturado.
         </div>
       </div>
     </div>

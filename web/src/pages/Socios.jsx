@@ -47,7 +47,7 @@ export default function Socios({ avisar, recargar, anio }) {
     <div className="stack">
       <div className="page-head">
         <div>
-          <h1>Socios</h1>
+          <h1>Canales de venta</h1>
           <div className="sub">Distribuidores, consultoras y referidos, su trato y lo que hay que pagarles cada trimestre. Solo venta: 100 € por cliente (partida Ventas). Instalación + soporte: su % de lo que factura el cliente (partida Soporte). Importes sin IVA salvo donde se indica.</div>
         </div>
         <div className="row" style={{ gap: 10 }}>
@@ -59,6 +59,8 @@ export default function Socios({ avisar, recargar, anio }) {
           </div>
         </div>
       </div>
+
+      <Evolucion filas={(d.evolucion || []).filter((f) => !anio || f.mes.startsWith(String(anio)))} />
 
       {creando && (
         <NuevoSocio onCancelar={() => setCreando(false)}
@@ -103,8 +105,6 @@ export default function Socios({ avisar, recargar, anio }) {
           {verAnteriores && <div style={{ marginTop: 12 }}><TablaAdjudicar filas={anteriores} socios={activos} guardar={guardar} /></div>}
         </div>
       )}
-
-      <Evolucion filas={(d.evolucion || []).filter((f) => !anio || f.mes.startsWith(String(anio)))} />
 
       <Tratos socios={socios} contar={(id) => d.asignaciones.filter((a) => a.socio_id === id).length}
         onGuardar={(so, cambios) => guardar('patch', `/socios/${so.id}`, cambios)} />
@@ -267,18 +267,18 @@ function Evolucion({ filas }) {
   return (
     <div className="card">
       <div className="chart-title">
-        <h2 style={{ margin: 0 }}>Visión general del canal</h2>
-        <Leyenda items={[{ label: 'Distribuidores y consultoras con clientes pagando', color: c['series-2'] }, { label: '% de la facturación recurrente que llega por socios', color: c['series-1'] }]} />
+        <h2 style={{ margin: 0 }}>Visión general del canal indirecto</h2>
+        <Leyenda items={[{ label: 'Distribuidores y consultoras con clientes pagando', color: c['series-2'] }, { label: '% de vuestra facturación mensual que viene de sus clientes', color: c['series-1'] }]} />
       </div>
       <div className="grid g-4" style={{ margin: '8px 0 6px' }}>
-        <Stat label="Socios que generan" value={fNum(ult.activos)}>
+        <Stat label="Distribuidores y consultoras que generan" value={fNum(ult.activos)}>
           <span>{ult.distribuidores} distribuidores · {ult.consultoras} consultoras · {nuevos} nuevos en el periodo</span>
         </Stat>
-        <Stat label="Peso del canal" value={`${fNum(ult.pctMrr)} %`} tono={ult.pctMrr >= pri.pctMrr ? 'pos' : 'neg'}>
-          <span>de la facturación recurrente ({fEur(ult.mrrSocios)} de {fEur(ult.mrrTotal)}/mes) · {cambio(ult.pctMrr, pri.pctMrr, ' pts')}</span>
+        <Stat label="Facturación que viene del canal" value={`${fNum(ult.pctMrr)} %`} tono={ult.pctMrr >= pri.pctMrr ? 'pos' : 'neg'}>
+          <span>{fEur(ult.mrrSocios)} de {fEur(ult.mrrTotal)} al mes en cuotas, sin IVA · {cambio(ult.pctMrr, pri.pctMrr, ' pts')}</span>
         </Stat>
-        <Stat label="Clientes por socio" value={fNum(Math.round(porSocio * 10) / 10)}>
-          <span>{fNum(ult.clientesSocios)} de {fNum(ult.clientesTotal)} clientes llegan por socios ({fNum(ult.pctClientes)} %)</span>
+        <Stat label="Clientes por distribuidor o consultora" value={fNum(Math.round(porSocio * 10) / 10)}>
+          <span>{fNum(ult.clientesSocios)} de {fNum(ult.clientesTotal)} clientes vienen del canal ({fNum(ult.pctClientes)} %)</span>
         </Stat>
         <Stat label="Coste del canal" value={`${fEur(ult.coste)}/mes`}>
           <span>{fNum(Math.round(costePct * 10) / 10)} % de lo que facturan sus clientes · sin IVA, solo instalación + soporte</span>
@@ -297,7 +297,7 @@ function Evolucion({ filas }) {
           <Line yAxisId="p" dataKey="pctMrr" stroke={c['series-1']} strokeWidth={2.5} dot={{ r: 3, strokeWidth: 0, fill: c['series-1'] }} isAnimationActive={false} />
         </ComposedChart>
       </ResponsiveContainer>
-      <div className="kpi-foot">Barras: socios con al menos un cliente pagando ese mes. Línea: qué parte de la facturación recurrente llega por socios (eje de la derecha). Si la línea sube, el canal indirecto va ganando peso. Los referidos no cuentan como canal.</div>
+      <div className="kpi-foot">Barras: cuántos distribuidores y consultoras tienen al menos un cliente pagando ese mes. Línea (eje de la derecha): de todo lo que facturáis ese mes en cuotas, sin IVA, qué % viene de clientes que trajeron ellos. Si sube, el canal indirecto pesa cada vez más. Los referidos no cuentan.</div>
     </div>
   );
 }
@@ -308,10 +308,10 @@ function TipCanal({ active, payload, label }) {
   return (
     <div className="tip">
       <div className="tip-t">{fMesLargo(label)} {label.slice(0, 4)}</div>
-      <div className="tip-r" style={{ fontWeight: 650 }}><span>Socios que generan</span><span>{d.activos}</span></div>
+      <div className="tip-r" style={{ fontWeight: 650 }}><span>Distribuidores y consultoras que generan</span><span>{d.activos}</span></div>
       <div className="tip-r"><span>distribuidores / consultoras</span><span>{d.distribuidores} / {d.consultoras}</span></div>
-      <div className="tip-r"><span>Clientes por socios</span><span>{d.clientesSocios} de {d.clientesTotal} ({fNum(d.pctClientes)} %)</span></div>
-      <div className="tip-r"><span>Facturación por socios</span><span>{fEur(d.mrrSocios)} ({fNum(d.pctMrr)} %)</span></div>
+      <div className="tip-r"><span>Clientes del canal</span><span>{d.clientesSocios} de {d.clientesTotal} ({fNum(d.pctClientes)} %)</span></div>
+      <div className="tip-r"><span>Facturación del canal</span><span>{fEur(d.mrrSocios)} ({fNum(d.pctMrr)} %)</span></div>
       <div className="tip-r"><span>Coste del canal</span><span>{fEur(d.coste)}</span></div>
       {d.clientesReferidos > 0 && <div className="tip-r"><span>Clientes de referidos (aparte)</span><span>{d.clientesReferidos}</span></div>}
       {d.nuevos > 0 && <div className="muted" style={{ marginTop: 4, maxWidth: 260 }}>Se estrenan: {d.nombresNuevos.join(', ')}</div>}

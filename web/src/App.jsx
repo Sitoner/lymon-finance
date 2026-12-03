@@ -22,7 +22,7 @@ const PAGINAS = [
   ['impuestos', 'Impuestos', Impuestos, 'Análisis'],
   ['presupuesto', 'Presupuesto', Presupuesto, 'Gestión'],
   ['clientes', 'Clientes', Clientes, 'Gestión'],
-  ['socios', 'Socios', Socios, 'Gestión'],
+  ['socios', 'Canales de venta', Socios, 'Gestión'],
   ['movimientos', 'Movimientos', Movimientos, 'Datos'],
   ['facturas', 'Facturas', Facturas, 'Datos'],
   ['categorias', 'Categorías e IVA', Categorias, 'Datos'],
