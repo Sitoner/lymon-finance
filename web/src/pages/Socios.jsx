@@ -72,15 +72,6 @@ export default function Socios({ avisar, recargar }) {
         </div>
       )}
 
-      {p.bajas.length > 0 && (
-        <div className="alert warn">
-          <div>
-            <b>! {p.bajas.length === 1 ? 'Un cliente de socio ha dejado de facturar' : `${p.bajas.length} clientes de socios han dejado de facturar`} en {fMesLargo(p.ultimoMes).toLowerCase()}</b>
-            {p.bajas.map((b) => `${b.cliente} (${b.socio})`).join(', ')}. Si es una baja, a partir de ahora no genera pago; si es un retraso de factura, se recalcula solo cuando entre.
-          </div>
-        </div>
-      )}
-
       <div className="grid g-4">
         <Stat label={`A pagar ${nombreT(t)}`} value={fEur(l.totales.total)}>
           <span>{l.hayPrevision ? `incluye ${fEur(l.totales.soportePrevisto)} previstos` : 'todo con facturas reales'}</span>
