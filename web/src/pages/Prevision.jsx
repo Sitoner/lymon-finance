@@ -352,7 +352,15 @@ function GastoPrevisto({ gastos, socios, conceptos, meses, onGastos, onSocios, p
 function Socios({ socios, meses, onChange }) {
   const actualizar = (id, cambios) => onChange(socios.map((x) => (x.id === id ? { ...x, ...cambios } : x)));
   const cambiarModalidad = (so, modalidad) => actualizar(so.id, { modalidad, irpf: IRPF_POR_DEFECTO[modalidad] });
-  const nuevo = () => onChange([...socios, { id: Date.now().toString(36), nombre: '', modalidad: 'nomina', coste: 2000, irpf: IRPF_POR_DEFECTO.nomina, cuota: 0 }]);
+  // Un socio nuevo entra con las mismas condiciones que los que ya hay (Andrés, José Aguilar…): misma forma de cobro, coste e IRPF
+  const nuevo = () => {
+    const modelo = [...socios].reverse().find((x) => !x.desactivado) || socios[socios.length - 1];
+    const modalidad = modelo?.modalidad || 'factura';
+    onChange([...socios, {
+      id: Date.now().toString(36), nombre: '', modalidad, coste: modelo?.coste ?? 2500,
+      irpf: modelo?.irpf ?? IRPF_POR_DEFECTO[modalidad], cuota: modalidad === 'nomina' ? modelo?.cuota ?? 0 : 0,
+    }]);
+  };
   // Para pasar de factura a nómina (o al revés) en un mes: este socio hasta el mes anterior y una copia con la otra forma desde ese mes
   const duplicar = (so) => {
     const otra = so.modalidad === 'nomina' ? 'factura' : 'nomina', desde = meses[1] || meses[0];
