@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, LabelList } from 'recharts';
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, LabelList } from 'recharts';
 import { api } from '../api.js';
 import { Stat, Leyenda, useColores } from '../ui.jsx';
 import { fEur, fMes, fMesLargo, fNum } from '../format.js';
@@ -21,6 +21,7 @@ export default function Clientes({ avisar, recargar, anio }) {
   const [canal, setCanal] = useState('');
   const [estado, setEstado] = useState('activos');
   const [mesElegido, setMesElegido] = useState(null);
+  const [vista, setVista] = useState('altas'); // altas | bajas | ambas
   const [nuevoSocio, setNuevoSocio] = useState(null); // { nombre, tipo, para: clave del cliente }
 
   useEffect(() => { api.get('/api/clientes').then(setD).catch((e) => avisar(e.message, true)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -58,89 +59,108 @@ export default function Clientes({ avisar, recargar, anio }) {
     } catch (e) { avisar(e.message, true); }
   };
 
-  const porMes = useMemo(() => (d ? d.porMes.filter((m) => !anio || Number(m.mes.slice(0, 4)) === anio) : []), [d, anio]);
+  // Altas y bajas de cada mes, contadas en el navegador para poder filtrarlas por procedencia
+  const meses = useMemo(() => (d ? d.porMes.map((m) => m.mes).filter((m) => !anio || Number(m.slice(0, 4)) === anio) : []), [d, anio]);
+  const serie = useMemo(() => {
+    if (!d) return [];
+    const cl = d.clientes.filter((x) => !canal || x.canal === canal);
+    return meses.map((m) => {
+      const altas = cl.filter((x) => x.alta === m), bajas = cl.filter((x) => x.baja === m);
+      return { mes: m, altas: altas.length, bajas: bajas.length, neto: altas.length - bajas.length,
+        nombresAltas: altas.map((x) => x.cliente), nombresBajas: bajas.map((x) => x.cliente) };
+    });
+  }, [d, meses, canal]);
   if (!d) return <div className="empty">Cargando…</div>;
   if (!d.clientes.length) return <div className="empty">Aún no hay facturas recurrentes: importa las de Beel para ver los clientes.</div>;
 
-  const activos = d.clientes.filter((x) => x.activo);
+  const delCanal = d.clientes.filter((x) => !canal || x.canal === canal);
+  const activos = delCanal.filter((x) => x.activo);
   const filas = agrupar(d.clientes);
-  const ultimo = d.porMes[d.porMes.length - 1];
-  const altasAnio = porMes.reduce((a, m) => a + m.altas, 0);
-  const bajasAnio = porMes.reduce((a, m) => a + m.bajas, 0);
+  const ultimo = serie[serie.length - 1] || { mes: d.ultimoMes, altas: 0, bajas: 0 };
+  const altasAnio = serie.reduce((a, m) => a + m.altas, 0);
+  const bajasAnio = serie.reduce((a, m) => a + m.bajas, 0);
   const socios = d.socios.filter((s) => s.activo);
   const q = buscar.trim().toLowerCase();
   // Con un mes elegido se ven sus altas y sus bajas, estén activos o no
   const lista = filas.filter((x) => (mesElegido || estado === 'todos' || (estado === 'activos' ? x.activo : !x.activo))
     && (!canal || x.canal === canal)
-    && (!mesElegido || (x.sociedades || [x]).some((y) => y.alta === mesElegido || y.baja === mesElegido))
+    && (!mesElegido || (x.sociedades || [x]).some((y) => (vista !== 'bajas' && y.alta === mesElegido) || (vista !== 'altas' && y.baja === mesElegido)))
     && (!q || `${x.cliente} ${x.socio || ''} ${(x.sociedades || []).map((y) => y.cliente).join(' ')}`.toLowerCase().includes(q)));
+
+  const colorAltas = c[(CANALES.find(([k]) => k === canal) || CANALES[0])[2]];
+  const etiqueta = (color) => ({ fill: color, fontSize: 14, fontWeight: 700 });
+  const quien = canal ? nombreCanal[canal].toLowerCase() : 'todos los canales';
 
   return (
     <div className="stack">
       <div className="page-head">
         <div>
           <h1>Clientes</h1>
-          <div className="sub">Altas de cada mes y por qué canal llegan. Sale de las facturas recurrentes de Beel: el alta es el primer mes facturado y la baja, el mes siguiente al último.</div>
+          <div className="sub">Clientes nuevos y bajas de cada mes. Un cliente es nuevo el mes de su primera cuota y es baja el mes siguiente a la última.</div>
         </div>
         <button className="btn" onClick={() => setNuevoSocio({ nombre: '', tipo: 'distribuidor' })}>+ Distribuidor o consultora</button>
       </div>
 
       {nuevoSocio && <NuevoSocio v={nuevoSocio} onChange={setNuevoSocio} onCrear={crearSocio} onCancelar={() => setNuevoSocio(null)} />}
 
+      <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}>
+        <div className="seg" aria-label="Procedencia">
+          {[['', 'Todos'], ...CANALES.map(([k, v]) => [k, v])].map(([k, v]) => (
+            <button key={k || 'todos'} className={canal === k ? 'on' : ''} onClick={() => { setCanal(k); setMesElegido(null); }}>{v}</button>
+          ))}
+        </div>
+        <div className="seg" aria-label="Vista">
+          {[['altas', 'Altas'], ['bajas', 'Bajas'], ['ambas', 'Altas y bajas']].map(([k, v]) => (
+            <button key={k} className={vista === k ? 'on' : ''} onClick={() => setVista(k)}>{v}</button>
+          ))}
+        </div>
+      </div>
+
       <div className="grid g-4">
-        <Stat label="Clientes activos" value={fNum(activos.length)}>
+        <Stat label={`Nuevos en ${fMesLargo(ultimo.mes).toLowerCase()}`} value={fNum(ultimo.altas)} tono="pos"><span>{quien}</span></Stat>
+        <Stat label={`Bajas en ${fMesLargo(ultimo.mes).toLowerCase()}`} value={fNum(ultimo.bajas)} tono={ultimo.bajas ? 'neg' : ''}><span>{quien}</span></Stat>
+        <Stat label={`Neto ${anio || 'total'}`} value={`${altasAnio - bajasAnio >= 0 ? '+' : ''}${fNum(altasAnio - bajasAnio)}`} tono={altasAnio - bajasAnio >= 0 ? 'pos' : 'neg'}>
+          <span>{fNum(altasAnio)} nuevos − {fNum(bajasAnio)} bajas</span>
+        </Stat>
+        <Stat label="Clientes pagando hoy" value={fNum(activos.length)}>
           <span>{fNum(activos.reduce((a, x) => a + x.locales, 0))} locales · {fEur(activos.reduce((a, x) => a + x.cuota, 0))}/mes</span>
-        </Stat>
-        <Stat label={`Altas en ${fMesLargo(ultimo.mes).toLowerCase()}`} value={fNum(ultimo.altas)}>
-          <span>{ultimo.altas ? CANALES.filter(([k]) => ultimo[k]).map(([k, v]) => `${ultimo[k]} ${v.toLowerCase()}`).join(' · ') : 'ninguna'}</span>
-        </Stat>
-        <Stat label={`Altas en ${anio || 'total'}`} value={fNum(altasAnio)} tono="pos">
-          <span>{bajasAnio ? `${fNum(bajasAnio)} bajas · neto ${altasAnio - bajasAnio >= 0 ? '+' : ''}${fNum(altasAnio - bajasAnio)}` : 'sin bajas'}</span>
-        </Stat>
-        <Stat label="Por canal (activos)" value={`${fNum(activos.filter((x) => x.canal !== 'directo').length)} de socios`}>
-          <span>{CANALES.map(([k, v]) => `${v}: ${activos.filter((x) => x.canal === k).length}`).join(' · ')}</span>
         </Stat>
       </div>
 
       <div className="card">
         <div className="chart-title">
-          <h2 style={{ margin: 0 }}>Altas y bajas por mes</h2>
-          <Leyenda items={[...CANALES.map(([, v, col]) => ({ label: v, color: c[col] })), { label: 'Bajas', color: c.critical }]} />
+          <h2 style={{ margin: 0 }}>{vista === 'altas' ? 'Clientes nuevos por mes' : vista === 'bajas' ? 'Bajas por mes' : 'Nuevos y bajas por mes'} <span className="muted" style={{ fontWeight: 500, fontSize: 14 }}>· {quien}</span></h2>
+          {vista === 'ambas' && <Leyenda items={[{ label: 'Nuevos', color: colorAltas }, { label: 'Bajas', color: c.critical }]} />}
         </div>
         <ResponsiveContainer width="100%" height={300}>
-          <BarChart data={porMes.map((m) => ({ ...m, bajasNeg: -m.bajas }))} stackOffset="sign" margin={{ top: 20, right: 8, left: -18, bottom: 0 }} barCategoryGap="28%"
+          <BarChart data={serie} margin={{ top: 26, right: 8, left: -18, bottom: 0 }} barCategoryGap={vista === 'ambas' ? '22%' : '30%'} barGap={4}
             onClick={(e) => e?.activeLabel && setMesElegido(mesElegido === e.activeLabel ? null : e.activeLabel)} style={{ cursor: 'pointer' }}>
             <CartesianGrid vertical={false} stroke={c.grid} />
-            <XAxis dataKey="mes" tickFormatter={fMes} tick={{ fill: c['text-2'], fontSize: 12 }} axisLine={{ stroke: c.border }} tickLine={false} />
-            <YAxis allowDecimals={false} tickFormatter={(v) => String(Math.abs(v))} tick={{ fill: c['text-3'], fontSize: 12 }} axisLine={false} tickLine={false} />
-            <ReferenceLine y={0} stroke={c.border} />
-            <Tooltip cursor={{ fill: c.grid, opacity: 0.5 }} content={<TipAltas c={c} />} />
-            {CANALES.map(([k, , col], i) => (
-              <Bar key={k} dataKey={k} stackId="a" fill={c[col]} radius={i === CANALES.length - 1 ? [4, 4, 0, 0] : 0} isAnimationActive={false}>
-                {i === CANALES.length - 1 && (
-                  <LabelList dataKey="altas" position="top" formatter={(v) => (v ? `+${v}` : '')} style={{ fill: c['text-2'], fontSize: 12, fontWeight: 650 }} />
-                )}
+            <XAxis dataKey="mes" tickFormatter={(m) => `${fMes(m)}${m.endsWith('-01') ? ` ${m.slice(2, 4)}` : ''}`} tick={{ fill: c['text-2'], fontSize: 12 }} axisLine={{ stroke: c.border }} tickLine={false} />
+            <YAxis allowDecimals={false} tick={{ fill: c['text-3'], fontSize: 12 }} axisLine={false} tickLine={false} />
+            <Tooltip cursor={{ fill: c.grid, opacity: 0.5 }} content={<TipMes c={c} vista={vista} />} />
+            {vista !== 'bajas' && (
+              <Bar dataKey="altas" fill={colorAltas} radius={[5, 5, 0, 0]} isAnimationActive={false}>
+                <LabelList dataKey="altas" position="top" style={etiqueta(c['text-2'])} />
               </Bar>
-            ))}
-            <Bar dataKey="bajasNeg" stackId="a" fill={c.critical} radius={[0, 0, 4, 4]} isAnimationActive={false}>
-              <LabelList dataKey="bajas" position="bottom" formatter={(v) => (v ? `−${v}` : '')} style={{ fill: c.critical, fontSize: 12, fontWeight: 650 }} />
-            </Bar>
+            )}
+            {vista !== 'altas' && (
+              <Bar dataKey="bajas" fill={c.critical} radius={[5, 5, 0, 0]} isAnimationActive={false}>
+                <LabelList dataKey="bajas" position="top" style={etiqueta(c.critical)} />
+              </Bar>
+            )}
           </BarChart>
         </ResponsiveContainer>
-        <div className="kpi-foot">Arriba, los clientes nuevos de cada mes por canal; abajo, en rojo, las bajas. Pulsa un mes para ver sus altas y bajas en la lista.</div>
+        <div className="kpi-foot">Pulsa un mes para ver esos clientes en la lista de abajo.</div>
       </div>
 
       <div className="card">
         <div className="chart-title">
           <h2 style={{ margin: 0 }}>
-            {mesElegido ? <>Altas y bajas de {nombreMes(mesElegido).toLowerCase()} <button className="btn sm ghost" onClick={() => setMesElegido(null)}>✕ ver todos</button></> : 'Lista de clientes'}
+            {mesElegido ? <>{vista === 'altas' ? 'Nuevos' : vista === 'bajas' ? 'Bajas' : 'Nuevos y bajas'} de {nombreMes(mesElegido).toLowerCase()} <button className="btn sm ghost" onClick={() => setMesElegido(null)}>✕ ver todos</button></> : 'Lista de clientes'}
           </h2>
           <div className="row">
             <input type="search" placeholder="Buscar cliente o socio…" value={buscar} onChange={(e) => setBuscar(e.target.value)} style={{ width: 200 }} />
-            <select value={canal} onChange={(e) => setCanal(e.target.value)}>
-              <option value="">Todos los canales</option>
-              {CANALES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
             <div className="seg">
               {[['activos', 'Activos'], ['bajas', 'Bajas'], ['todos', 'Todos']].map(([k, v]) => <button key={k} className={estado === k ? 'on' : ''} onClick={() => setEstado(k)}>{v}</button>)}
             </div>
@@ -246,20 +266,17 @@ function NuevoSocio({ v, onChange, onCrear, onCancelar }) {
   );
 }
 
-function TipAltas({ active, payload, label, c }) {
+function TipMes({ active, payload, label, c, vista }) {
   if (!active || !payload?.length) return null;
   const d = payload[0].payload;
   return (
     <div className="tip">
       <div className="tip-t">{nombreMes(label)}</div>
-      {CANALES.map(([k, v, col]) => d[k] > 0 && (
-        <div className="tip-r" key={k}><span><i style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 2, background: c[col], marginRight: 6 }} />{v}</span><span>{d[k]}</span></div>
-      ))}
-      <div className="tip-r" style={{ fontWeight: 650 }}><span>Altas</span><span>{d.altas}</span></div>
-      {d.bajas > 0 && <div className="tip-r"><span>Bajas</span><span>{d.bajas}</span></div>}
-      <div className="tip-r"><span>Activos a fin de mes</span><span>{d.activos}</span></div>
-      {d.clientesAlta.length > 0 && <div className="muted" style={{ marginTop: 4, maxWidth: 260 }}>Nuevos: {d.clientesAlta.join(', ')}</div>}
-      {d.clientesBaja.length > 0 && <div style={{ marginTop: 4, maxWidth: 260, color: 'var(--critical)' }}>Bajas: {d.clientesBaja.join(', ')}</div>}
+      {vista !== 'bajas' && <div className="tip-r" style={{ fontWeight: 650 }}><span>Nuevos</span><span>{d.altas}</span></div>}
+      {vista !== 'altas' && <div className="tip-r" style={{ fontWeight: 650, color: c.critical }}><span>Bajas</span><span>{d.bajas}</span></div>}
+      {vista === 'ambas' && <div className="tip-r"><span>Neto</span><span>{d.neto >= 0 ? '+' : ''}{d.neto}</span></div>}
+      {vista !== 'bajas' && d.nombresAltas.length > 0 && <div className="muted" style={{ marginTop: 4, maxWidth: 280 }}>{d.nombresAltas.join(', ')}</div>}
+      {vista !== 'altas' && d.nombresBajas.length > 0 && <div style={{ marginTop: 4, maxWidth: 280, color: c.critical }}>{d.nombresBajas.join(', ')}</div>}
     </div>
   );
 }
