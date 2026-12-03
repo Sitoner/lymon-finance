@@ -19,7 +19,9 @@ export const PARTIDAS = {
 };
 // % de soporte por defecto: el distribuidor de TPV instala, cobra la instalación y lleva todo el soporte (30 %);
 // la consultora no instala hardware pero también lleva todo el soporte de sus clientes (20 %)
-export const PCT_POR_TIPO = { distribuidor: 30, consultora: 20 };
+// Referido: solo recomienda al cliente → venta (€ por alta); no instala ni da soporte y no cuenta como canal
+export const PCT_POR_TIPO = { distribuidor: 30, consultora: 20, referido: 0 };
+export const TIPOS_SOCIO = ['distribuidor', 'consultora', 'referido'];
 
 // Socios de partida (Pipedrive, 2026-10-29). Solo se cargan si la tabla está vacía.
 const SOCIOS_INICIALES = [
@@ -204,8 +206,9 @@ export async function asignaciones() {
 }
 
 export async function guardarAsignacion(clave, d) {
-  const soporte = d.soporte === 'socio' ? 'socio' : 'lymon';
   const socioId = d.socio_id ? Number(d.socio_id) : null;
+  const esReferido = socioId ? (await one('SELECT tipo FROM socios WHERE id = ?', [socioId]))?.tipo === 'referido' : false;
+  const soporte = d.soporte === 'socio' && !esReferido ? 'socio' : 'lymon';
   if (soporte === 'socio' && !socioId) throw new Error('Si el soporte lo lleva un socio, elige cuál');
   const pct = d.pct === '' || d.pct === null || d.pct === undefined ? null : Number(d.pct);
   if (pct !== null && (!Number.isFinite(pct) || pct < 0 || pct > 100)) throw new Error('% no válido');
@@ -219,13 +222,14 @@ export async function guardarAsignacion(clave, d) {
 export async function guardarSocio(id, d) {
   const campos = {};
   if ('nombre' in d) { if (!String(d.nombre).trim()) throw new Error('Falta el nombre'); campos.nombre = String(d.nombre).trim(); }
-  if ('tipo' in d) campos.tipo = d.tipo === 'consultora' ? 'consultora' : 'distribuidor';
+  if ('tipo' in d) campos.tipo = TIPOS_SOCIO.includes(d.tipo) ? d.tipo : 'distribuidor';
   if ('modelo' in d) campos.modelo = d.modelo === 'escala' ? 'escala' : 'fijo';
   for (const k of ['pct', 'alta']) if (k in d) { const v = Number(d[k]); if (!Number.isFinite(v) || v < 0) throw new Error(`${k} no válido`); campos[k] = v; }
   if ('carencia' in d) campos.carencia = Math.max(0, Math.round(Number(d.carencia) || 0));
   if ('escala' in d) campos.escala = JSON.stringify((d.escala || []).map((t) => ({ desde: Number(t.desde), pct: Number(t.pct) })).filter((t) => t.desde > 0 && t.pct >= 0));
   if ('activo' in d) campos.activo = !!d.activo;
   if ('modalidad' in d) campos.modalidad = d.modalidad === 'venta' ? 'venta' : 'soporte';
+  if (campos.tipo === 'referido') campos.modalidad = 'venta'; // los referidos ni instalan ni dan soporte
   if ('notas' in d) campos.notas = d.notas || null;
   if (id) {
     const ks = Object.keys(campos);
@@ -234,7 +238,7 @@ export async function guardarSocio(id, d) {
   }
   if (!campos.nombre) throw new Error('Falta el nombre');
   const r = await one(`INSERT INTO socios (nombre, tipo, modelo, pct, escala, carencia, alta, notas, modalidad) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?) RETURNING id`,
-    [campos.nombre, campos.tipo || 'distribuidor', campos.modelo || 'fijo', campos.pct ?? PCT_POR_TIPO[campos.tipo || 'distribuidor'], campos.escala || '[]', campos.alta ?? 100, campos.notas || null, campos.modalidad || 'soporte']);
+    [campos.nombre, campos.tipo || 'distribuidor', campos.modelo || 'fijo', campos.pct ?? PCT_POR_TIPO[campos.tipo || 'distribuidor'], campos.escala || '[]', campos.alta ?? 100, campos.notas || null, campos.modalidad || (campos.tipo === 'referido' ? 'venta' : 'soporte')]);
   return r.id;
 }
 
@@ -268,7 +272,7 @@ export async function clientes() {
     };
   }).sort((x, y) => (y.alta || '').localeCompare(x.alta || '') || x.cliente.localeCompare(y.cliente));
 
-  const CANALES = ['directo', 'distribuidor', 'consultora'];
+  const CANALES = ['directo', 'distribuidor', 'consultora', 'referido'];
   const porMes = meses.map((m) => {
     const altas = lista.filter((c) => c.alta === m), bajas = lista.filter((c) => c.baja === m);
     const activos = lista.filter((c) => c.alta && c.alta <= m && (!c.baja || c.baja > m));
@@ -282,7 +286,7 @@ export async function clientes() {
   return { meses, ultimoMes, clientes: lista, porMes, socios };
 }
 
-// Visión general del canal, mes a mes: cuántos socios generan (tienen algún cliente pagando), cuántos se estrenan,
+// Visión general del canal (distribuidores y consultoras; los referidos van aparte), mes a mes: cuántos socios generan (tienen algún cliente pagando), cuántos se estrenan,
 // qué parte de los clientes y de la facturación recurrente llega por socios, y cuánto cuesta el canal (su % de soporte).
 export async function evolucionSocios() {
   const socios = await listarSocios();
@@ -291,7 +295,7 @@ export async function evolucionSocios() {
   const { meses, clientes } = await cuotasPorCliente();
   const vistos = new Set();
   return meses.map((m, i) => {
-    let clientesTotal = 0, mrrTotal = 0, clientesSocios = 0, mrrSocios = 0, coste = 0;
+    let clientesTotal = 0, mrrTotal = 0, clientesSocios = 0, mrrSocios = 0, coste = 0, clientesReferidos = 0;
     const conClientes = new Set();
     for (const c of clientes.values()) {
       const cuota = c.cuotas[i] || 0;
@@ -299,6 +303,7 @@ export async function evolucionSocios() {
       clientesTotal++; mrrTotal += cuota;
       const a = asign.get(c.clave), s = a && porId.get(a.socio_id);
       if (!s) continue;
+      if (s.tipo === 'referido') { clientesReferidos++; continue; } // los referidos no son canal
       clientesSocios++; mrrSocios += cuota; conClientes.add(s.id);
       if (a.soporte === 'socio') coste += (cuota * (a.pct ?? pctSocio(s, 1))) / 100;
     }
@@ -308,7 +313,7 @@ export async function evolucionSocios() {
     return {
       mes: m, activos: conClientes.size, distribuidores: tipo('distribuidor'), consultoras: tipo('consultora'),
       nuevos: nuevos.length, nombresNuevos: nuevos.map((id) => porId.get(id)?.nombre || '?'),
-      clientesTotal, clientesSocios, mrrTotal: r2(mrrTotal), mrrSocios: r2(mrrSocios), coste: r2(coste),
+      clientesTotal, clientesSocios, clientesReferidos, mrrTotal: r2(mrrTotal), mrrSocios: r2(mrrSocios), coste: r2(coste),
       pctClientes: clientesTotal ? Math.round((clientesSocios / clientesTotal) * 1000) / 10 : 0,
       pctMrr: mrrTotal ? Math.round((mrrSocios / mrrTotal) * 1000) / 10 : 0,
     };

@@ -11,6 +11,7 @@ const CANALES = [
   ['directo', 'Directo Lymon', 'series-1'],
   ['distribuidor', 'Distribuidor TPV', 'series-2'],
   ['consultora', 'Consultora', 'series-3'],
+  ['referido', 'Referido', 'series-4'],
 ];
 const nombreCanal = Object.fromEntries(CANALES.map(([k, v]) => [k, v]));
 const nombreMes = (m) => (m ? `${fMesLargo(m)} ${m.slice(0, 4)}` : '');
@@ -103,7 +104,7 @@ export default function Clientes({ avisar, recargar, anio }) {
       <div className="page-head">
         <div>
           <h1>Clientes</h1>
-          <div className="sub">Clientes nuevos y bajas de cada mes. Un cliente es nuevo el mes de su primera cuota y es baja el mes siguiente a la última. Los distribuidores y consultoras se dan de alta en Socios.</div>
+          <div className="sub">Clientes nuevos y bajas de cada mes. Un cliente es nuevo el mes de su primera cuota y es baja el mes siguiente a la última. Los distribuidores, consultoras y referidos se dan de alta en Socios.</div>
         </div>
       </div>
 
@@ -243,15 +244,17 @@ function FilaCliente({ x, socios, onGuardar }) {
             </optgroup>
           ))}
         </select>
-        {x.canal !== 'directo' && <span className={`badge ${x.canal === 'consultora' ? '' : 'warn'}`} style={{ marginLeft: 6 }}>{x.canal === 'consultora' ? 'consultora' : 'TPV'}</span>}
+        {x.canal !== 'directo' && <span className={`badge ${x.canal === 'distribuidor' ? 'warn' : ''}`} style={{ marginLeft: 6 }}>{{ distribuidor: 'TPV', consultora: 'consultora', referido: 'referido' }[x.canal]}</span>}
       </td>
       <td>
         {x.socio_id ? (
           <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-            <select value={x.soporte} onChange={(e) => onGuardar({ soporte: e.target.value })}>
-              <option value="socio">Instalación + soporte</option>
-              <option value="lymon">Solo venta ({fEur(s?.alta ?? 100)})</option>
-            </select>
+            {x.canal === 'referido' ? <span className="muted">Solo venta ({fEur(s?.alta ?? 100)})</span> : (
+              <select value={x.soporte} onChange={(e) => onGuardar({ soporte: e.target.value })}>
+                <option value="socio">Instalación + soporte</option>
+                <option value="lymon">Solo venta ({fEur(s?.alta ?? 100)})</option>
+              </select>
+            )}
             {x.soporte === 'socio' && (
               <span className="campo" title={`% de la cuota para este cliente. Vacío = el del trato con ${s?.nombre || 'el socio'}`}>
                 <Editable valor={x.pct ?? ''} ancho={52} tipo="number" placeholder={s?.modelo === 'escala' ? 'esc.' : String(s?.pct ?? '')}

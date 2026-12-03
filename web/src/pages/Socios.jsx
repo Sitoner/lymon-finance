@@ -48,10 +48,10 @@ export default function Socios({ avisar, recargar, anio }) {
       <div className="page-head">
         <div>
           <h1>Socios</h1>
-          <div className="sub">Distribuidores y consultoras, su trato y lo que hay que pagarles cada trimestre. Solo venta: 100 € por cliente (partida Ventas). Instalación + soporte: su % de lo que factura el cliente (partida Soporte). Importes sin IVA salvo donde se indica.</div>
+          <div className="sub">Distribuidores, consultoras y referidos, su trato y lo que hay que pagarles cada trimestre. Solo venta: 100 € por cliente (partida Ventas). Instalación + soporte: su % de lo que factura el cliente (partida Soporte). Importes sin IVA salvo donde se indica.</div>
         </div>
         <div className="row" style={{ gap: 10 }}>
-          <button className="btn" onClick={() => setCreando(true)}>+ Distribuidor o consultora</button>
+          <button className="btn" onClick={() => setCreando(true)}>+ Nuevo socio</button>
           <div className="seg">
             <button onClick={() => setT(moverTrimestre(t, -1))} title="Trimestre anterior">‹</button>
             <button className="on">{nombreT(t)}</button>
@@ -268,7 +268,7 @@ function Evolucion({ filas }) {
     <div className="card">
       <div className="chart-title">
         <h2 style={{ margin: 0 }}>Visión general del canal</h2>
-        <Leyenda items={[{ label: 'Socios con clientes pagando', color: c['series-2'] }, { label: '% de la facturación recurrente que llega por socios', color: c['series-1'] }]} />
+        <Leyenda items={[{ label: 'Distribuidores y consultoras con clientes pagando', color: c['series-2'] }, { label: '% de la facturación recurrente que llega por socios', color: c['series-1'] }]} />
       </div>
       <div className="grid g-4" style={{ margin: '8px 0 6px' }}>
         <Stat label="Socios que generan" value={fNum(ult.activos)}>
@@ -297,7 +297,7 @@ function Evolucion({ filas }) {
           <Line yAxisId="p" dataKey="pctMrr" stroke={c['series-1']} strokeWidth={2.5} dot={{ r: 3, strokeWidth: 0, fill: c['series-1'] }} isAnimationActive={false} />
         </ComposedChart>
       </ResponsiveContainer>
-      <div className="kpi-foot">Barras: socios con al menos un cliente pagando ese mes. Línea: qué parte de la facturación recurrente llega por socios (eje de la derecha). Si la línea sube, el canal indirecto va ganando peso.</div>
+      <div className="kpi-foot">Barras: socios con al menos un cliente pagando ese mes. Línea: qué parte de la facturación recurrente llega por socios (eje de la derecha). Si la línea sube, el canal indirecto va ganando peso. Los referidos no cuentan como canal.</div>
     </div>
   );
 }
@@ -313,6 +313,7 @@ function TipCanal({ active, payload, label }) {
       <div className="tip-r"><span>Clientes por socios</span><span>{d.clientesSocios} de {d.clientesTotal} ({fNum(d.pctClientes)} %)</span></div>
       <div className="tip-r"><span>Facturación por socios</span><span>{fEur(d.mrrSocios)} ({fNum(d.pctMrr)} %)</span></div>
       <div className="tip-r"><span>Coste del canal</span><span>{fEur(d.coste)}</span></div>
+      {d.clientesReferidos > 0 && <div className="tip-r"><span>Clientes de referidos (aparte)</span><span>{d.clientesReferidos}</span></div>}
       {d.nuevos > 0 && <div className="muted" style={{ marginTop: 4, maxWidth: 260 }}>Se estrenan: {d.nombresNuevos.join(', ')}</div>}
     </div>
   );
