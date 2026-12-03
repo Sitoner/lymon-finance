@@ -300,6 +300,7 @@ export async function evolucionSocios() {
   return meses.map((m, i) => {
     let clientesTotal = 0, mrrTotal = 0, clientesReferidos = 0;
     const acc = Object.fromEntries(Object.keys(GRUPOS).map((g) => [g, { socios: new Set(), clientes: 0, mrr: 0, coste: 0 }]));
+    const porSocio = new Map(); // socio → { clientes, mrr, coste } de ese mes (para ver quién genera al pinchar en el mes)
     for (const c of clientes.values()) {
       const cuota = c.cuotas[i] || 0;
       if (cuota <= 0.005) continue;
@@ -308,6 +309,8 @@ export async function evolucionSocios() {
       if (!s) continue;
       if (s.tipo === 'referido') { clientesReferidos++; continue; } // los referidos no son canal
       const coste = a.soporte === 'socio' ? (cuota * (a.pct ?? pctSocio(s, 1))) / 100 : 0;
+      const ps = porSocio.get(s.id) || { clientes: 0, mrr: 0, coste: 0 };
+      porSocio.set(s.id, { clientes: ps.clientes + 1, mrr: ps.mrr + cuota, coste: ps.coste + coste });
       for (const [g, tipos] of Object.entries(GRUPOS)) {
         if (!tipos.includes(s.tipo)) continue;
         acc[g].socios.add(s.id); acc[g].clientes++; acc[g].mrr += cuota; acc[g].coste += coste;
@@ -321,6 +324,10 @@ export async function evolucionSocios() {
       fila[g] = {
         activos: x.socios.size, nuevos: nuevos.length, nombresNuevos: nuevos.map((id) => porId.get(id)?.nombre || '?'),
         clientesSocios: x.clientes, mrrSocios: r2(x.mrr), coste: r2(x.coste),
+        detalle: [...x.socios].map((id) => {
+          const s = porId.get(id), ps = porSocio.get(id);
+          return { id, nombre: s?.nombre || '?', tipo: s?.tipo, clientes: ps.clientes, mrr: r2(ps.mrr), coste: r2(ps.coste), nuevo: nuevos.includes(id) };
+        }).sort((p, q2) => q2.mrr - p.mrr),
         pctClientes: pct(x.clientes, clientesTotal), pctMrr: pct(x.mrr, mrrTotal),
       };
     }

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
-import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, LabelList } from 'recharts';
+import { ResponsiveContainer, ComposedChart, Bar, Line, Cell, XAxis, YAxis, CartesianGrid, Tooltip, LabelList } from 'recharts';
 import { Stat, Leyenda, useColores } from '../ui.jsx';
 import { fEur, fEur2, fMes, fMesLargo, fNum, mesActual } from '../format.js';
 import { Tratos, NuevoSocio } from './tratos.jsx';
@@ -274,6 +274,7 @@ function Asignados({ asig, socios, guardar }) {
 function Evolucion({ filas, tipo }) {
   const quienes = { todos: 'Distribuidores y consultoras', distribuidor: 'Distribuidores TPV', consultora: 'Consultoras' }[tipo];
   const c = useColores();
+  const [mesVer, setMesVer] = useState(null); // mes pinchado en la gráfica
   if (!filas.length) return <div className="card empty">No hay meses con datos en este periodo.</div>;
   const ult = filas[filas.length - 1], pri = filas[0];
   const nuevos = filas.reduce((a, f) => a + f.nuevos, 0);
@@ -301,19 +302,49 @@ function Evolucion({ filas, tipo }) {
         </Stat>
       </div>
       <ResponsiveContainer width="100%" height={270}>
-        <ComposedChart data={filas} margin={{ top: 24, right: 0, left: -18, bottom: 0 }} barCategoryGap="30%">
+        <ComposedChart data={filas} margin={{ top: 24, right: 0, left: -18, bottom: 0 }} barCategoryGap="30%"
+          onClick={(e) => e?.activeLabel && setMesVer(mesVer === e.activeLabel ? null : e.activeLabel)} style={{ cursor: 'pointer' }}>
           <CartesianGrid vertical={false} stroke={c.grid} />
           <XAxis dataKey="mes" tickFormatter={(m) => `${fMes(m)}${m.endsWith('-01') ? ` ${m.slice(2, 4)}` : ''}`} tick={{ fill: c['text-2'], fontSize: 12 }} axisLine={{ stroke: c.border }} tickLine={false} />
           <YAxis yAxisId="n" allowDecimals={false} tick={{ fill: c['text-3'], fontSize: 12 }} axisLine={false} tickLine={false} />
           <YAxis yAxisId="p" orientation="right" domain={[0, 100]} tickFormatter={(v) => `${v} %`} tick={{ fill: c['text-3'], fontSize: 12 }} axisLine={false} tickLine={false} width={44} />
           <Tooltip cursor={{ fill: c.grid, opacity: 0.5 }} content={<TipCanal quienes={quienes} tipo={tipo} />} />
           <Bar yAxisId="n" dataKey="activos" fill={c['series-2']} radius={[5, 5, 0, 0]} isAnimationActive={false}>
+            {filas.map((f) => <Cell key={f.mes} fillOpacity={!mesVer || mesVer === f.mes ? 1 : 0.35} />)}
             <LabelList dataKey="activos" position="top" style={{ fill: c['text-2'], fontSize: 14, fontWeight: 700 }} />
           </Bar>
           <Line yAxisId="p" dataKey="pctMrr" stroke={c['series-1']} strokeWidth={2.5} dot={{ r: 3, strokeWidth: 0, fill: c['series-1'] }} isAnimationActive={false} />
         </ComposedChart>
       </ResponsiveContainer>
-      <div className="kpi-foot">Barras: cuántos distribuidores y consultoras tienen al menos un cliente pagando ese mes. Línea (eje de la derecha): de todo lo que facturáis ese mes en cuotas, sin IVA, qué % viene de clientes que trajeron ellos. Si sube, el canal indirecto pesa cada vez más. Los referidos no cuentan.</div>
+      {(() => {
+        const f = mesVer && filas.find((x) => x.mes === mesVer);
+        if (!f) return null;
+        return (
+          <div style={{ marginTop: 10, padding: '10px 12px', background: 'var(--surface-2)', borderRadius: 10 }}>
+            <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+              <b>{quienes} que generan en {fMesLargo(f.mes).toLowerCase()} {f.mes.slice(0, 4)}</b>
+              <button className="btn sm ghost" onClick={() => setMesVer(null)}>✕ cerrar</button>
+            </div>
+            {f.detalle.length ? (
+              <table>
+                <thead><tr><th>Nombre</th><th>Tipo</th><th className="n">Clientes pagando</th><th className="n">Facturan al mes</th><th className="n">Os cuesta al mes</th></tr></thead>
+                <tbody>
+                  {f.detalle.map((x) => (
+                    <tr key={x.id}>
+                      <td><b style={{ fontWeight: 550 }}>{x.nombre}</b>{x.nuevo && <span className="badge" style={{ marginLeft: 6 }}>se estrena</span>}</td>
+                      <td>{x.tipo === 'consultora' ? 'Consultora' : 'Distribuidor TPV'}</td>
+                      <td className="n">{fNum(x.clientes)}</td>
+                      <td className="n">{fEur(x.mrr)}</td>
+                      <td className="n">{fEur(x.coste)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : <div className="muted">Ninguno ese mes.</div>}
+          </div>
+        );
+      })()}
+      <div className="kpi-foot">Pulsa en una barra para ver quiénes son. Barras: cuántos distribuidores y consultoras tienen al menos un cliente pagando ese mes. Línea (eje de la derecha): de todo lo que facturáis ese mes en cuotas, sin IVA, qué % viene de clientes que trajeron ellos. Si sube, el canal indirecto pesa cada vez más. Los referidos no cuentan.</div>
     </div>
   );
 }
