@@ -126,6 +126,8 @@ CREATE TABLE IF NOT EXISTS asignaciones (
   cobra_alta BOOLEAN NOT NULL DEFAULT TRUE,  -- si el socio cobra los € por alta de este cliente
   creado TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
 );
+-- Modalidad del trato con cada socio: venta (€ por alta) | soporte (instalación + soporte: % de la cuota)
+ALTER TABLE socios ADD COLUMN IF NOT EXISTS modalidad TEXT NOT NULL DEFAULT 'soporte';
 `;
 
 // Una sola conexión por proceso (en desarrollo Next recarga los módulos: se guarda en globalThis)

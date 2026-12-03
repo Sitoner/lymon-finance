@@ -2,7 +2,7 @@
 //
 // Contrato general de distribuidor: 100 € (sin IVA) por cada cliente cerrado que trae → partida Ventas,
 // y, si además lleva el soporte de primer nivel, un % de los ingresos netos de ese cliente → partida Soporte.
-// Se liquida por trimestres. Cada socio guarda sus condiciones (Digifud: 25 % y 3 meses de carencia).
+// Se liquida por trimestres. Cada socio tiene su trato: venta (€ por alta) o instalación + soporte (% de la cuota). Sin carencia.
 //
 // El dinero sale de las facturas reales (Beel), no del importe del trato en Pipedrive: si un cliente cambia de plan
 // o se da de baja, la liquidación cambia sola. Para los meses del trimestre que aún no tienen facturas, se prevé
@@ -26,8 +26,8 @@ const SOCIOS_INICIALES = [
   ...['Jumper Ingenieros', 'Regismatic', 'Euro-Reg', 'Sistemas Albacete', 'Morales Gispert', 'Comput-PRO', 'RamtSoft', 'Shoftore',
     'Frinsec', 'Chirino Registradoras', 'ITS Informática', 'Viladomat', 'TECO', 'Regna Murcia', 'Conil Informática', 'Gestión Táctil',
     'NosoloPC', 'Regysistem'].map((nombre) => ({ nombre, tipo: 'distribuidor', modelo: 'fijo', pct: 30, carencia: 0 })),
-  { nombre: 'Digifud', tipo: 'consultora', modelo: 'fijo', pct: 25, carencia: 3,
-    notas: 'Contrato propio: 25 % de los ingresos netos de sus clientes, 3 meses de carencia desde el primer local.' },
+  { nombre: 'Digifud', tipo: 'consultora', modelo: 'fijo', pct: 20, carencia: 0,
+    notas: 'Instalación + soporte: 20 % de los ingresos netos de sus clientes.' },
 ];
 
 export async function sembrarSocios() {
@@ -116,7 +116,7 @@ export async function liquidacion(trimestre) {
     return i === undefined || !(cli.cuotas[i] > 0.005) ? 0 : Math.max(1, cli.locales[i].size);
   };
 
-  // Cuentas: clientes agrupados (para la escala por locales y la carencia)
+  // Cuentas: clientes agrupados (para la escala por locales)
   const cuentas = new Map();
   for (const a of asign) {
     const k = `${a.socio_id}|${a.cuenta || a.clave}`;
@@ -131,7 +131,6 @@ export async function liquidacion(trimestre) {
     const r = res.get(socio.id);
     const primeros = grupo.map((a) => a.inicio || clientes.get(a.clave)?.primerMes).filter(Boolean).sort();
     const inicioCuenta = primeros[0] || null;
-    const desde = inicioCuenta ? sumarMeses(inicioCuenta, socio.carencia || 0) : null;
     // 100 € por alta si el mes de alta cae en el trimestre. Una cuenta con varias sociedades (SAO) cuenta como una sola alta.
     if (grupo[0].cuenta && socio.alta && grupo.some(cobraAlta) && inicioCuenta && mesesT.includes(inicioCuenta)) {
       r.ventas += socio.alta;
@@ -149,12 +148,9 @@ export async function liquidacion(trimestre) {
         const c = cuota(cli, m);
         let pct = 0, importe = 0, nota = null;
         if (a.soporte === 'socio' && c.v > 0.005) {
-          if (desde && m < desde) nota = 'carencia';
-          else {
-            const locales = grupo.reduce((n, b) => n + localesMes(clientes.get(b.clave), m), 0);
-            pct = a.pct ?? pctSocio(socio, locales);
-            importe = (c.v * pct) / 100;
-          }
+          const locales = grupo.reduce((n, b) => n + localesMes(clientes.get(b.clave), m), 0);
+          pct = a.pct ?? pctSocio(socio, locales);
+          importe = (c.v * pct) / 100;
         }
         fila.meses.push({ mes: m, cuota: r2(c.v), pct, importe: r2(importe), previsto: c.previsto, nota });
         fila.total += importe;
@@ -229,6 +225,7 @@ export async function guardarSocio(id, d) {
   if ('carencia' in d) campos.carencia = Math.max(0, Math.round(Number(d.carencia) || 0));
   if ('escala' in d) campos.escala = JSON.stringify((d.escala || []).map((t) => ({ desde: Number(t.desde), pct: Number(t.pct) })).filter((t) => t.desde > 0 && t.pct >= 0));
   if ('activo' in d) campos.activo = !!d.activo;
+  if ('modalidad' in d) campos.modalidad = d.modalidad === 'venta' ? 'venta' : 'soporte';
   if ('notas' in d) campos.notas = d.notas || null;
   if (id) {
     const ks = Object.keys(campos);
@@ -236,8 +233,8 @@ export async function guardarSocio(id, d) {
     return id;
   }
   if (!campos.nombre) throw new Error('Falta el nombre');
-  const r = await one(`INSERT INTO socios (nombre, tipo, modelo, pct, escala, carencia, alta, notas) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-    [campos.nombre, campos.tipo || 'distribuidor', campos.modelo || 'fijo', campos.pct ?? PCT_POR_TIPO[campos.tipo || 'distribuidor'], campos.escala || '[]', campos.carencia ?? 0, campos.alta ?? 100, campos.notas || null]);
+  const r = await one(`INSERT INTO socios (nombre, tipo, modelo, pct, escala, carencia, alta, notas, modalidad) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?) RETURNING id`,
+    [campos.nombre, campos.tipo || 'distribuidor', campos.modelo || 'fijo', campos.pct ?? PCT_POR_TIPO[campos.tipo || 'distribuidor'], campos.escala || '[]', campos.alta ?? 100, campos.notas || null, campos.modalidad || 'soporte']);
   return r.id;
 }
 

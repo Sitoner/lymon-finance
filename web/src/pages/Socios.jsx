@@ -145,7 +145,7 @@ function FilaAdjudicar({ c, socios, guardar, inicial }) {
       <td>{c.cliente}{c.primerMes && <div className="muted" style={{ fontSize: 12 }}>desde {fMes(c.primerMes).toLowerCase()} {c.primerMes.slice(0, 4)}</div>}</td>
       <td className="n">{c.cuota !== undefined ? fEur2(c.cuota) : '—'}</td>
       <td>
-        <select value={socio} style={{ maxWidth: 160 }} onChange={(e) => { setSocio(e.target.value); if (!e.target.value) setSop('lymon'); }}>
+        <select value={socio} style={{ maxWidth: 160 }} onChange={(e) => { const nuevo = socios.find((x) => String(x.id) === e.target.value); setSocio(e.target.value); setSop(nuevo && nuevo.modalidad !== 'venta' ? 'socio' : 'lymon'); }}>
           <option value="">Lymon (directo)</option>
           {socios.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
         </select>
@@ -203,8 +203,7 @@ function TablaLiquidacion({ l }) {
                             <td>{c.soporte === 'socio' ? 'Instalación + soporte' : 'Solo venta'}</td>
                             {c.meses.map((m) => (
                               <td key={m.mes} className="n" title={`Cuota ${fEur2(m.cuota)}${m.previsto ? ' (prevista)' : ''}`}>
-                                {m.nota === 'carencia' ? <span className="muted">carencia</span>
-                                  : m.importe ? <>{fEur2(m.importe)} <span className="muted">({fNum(m.pct)} %{m.previsto ? ', prev.' : ''})</span></>
+                                {m.importe ? <>{fEur2(m.importe)} <span className="muted">({fNum(m.pct)} %{m.previsto ? ', prev.' : ''})</span></>
                                   : <span className="muted">—</span>}
                               </td>
                             ))}

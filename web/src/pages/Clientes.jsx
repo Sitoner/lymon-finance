@@ -215,7 +215,11 @@ export default function Clientes({ avisar, recargar, anio }) {
 
 function FilaCliente({ x, socios, onGuardar }) {
   const s = socios.find((y) => y.id === x.socio_id);
-  const cambiarSocio = (v) => onGuardar({ socio_id: v ? Number(v) : null, soporte: v ? 'socio' : 'lymon', pct: null });
+  // Al elegir socio, la modalidad de su trato (venta o instalación + soporte)
+  const cambiarSocio = (v) => {
+    const nuevo = socios.find((y) => String(y.id) === v);
+    onGuardar({ socio_id: v ? Number(v) : null, soporte: nuevo && nuevo.modalidad !== 'venta' ? 'socio' : 'lymon', pct: null });
+  };
   return (
     <tr style={{ opacity: x.activo ? 1 : 0.6 }}>
       <td>

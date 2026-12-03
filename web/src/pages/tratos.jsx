@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 // Piezas compartidas por Clientes y Socios: un campo que guarda al salir, el alta de un distribuidor o consultora
 // y la tabla con el trato de cada uno.
 export const TIPOS = [['distribuidor', 'Distribuidor TPV'], ['consultora', 'Consultora']];
+export const MODALIDADES = [['venta', 'Venta'], ['soporte', 'Instalación + soporte']];
 
 // Campo que guarda al salir (o con Enter) solo si ha cambiado
 export function Editable({ valor, onGuardar, ancho = 80, tipo = 'text', placeholder, titulo }) {
@@ -16,7 +17,7 @@ export function Editable({ valor, onGuardar, ancho = 80, tipo = 'text', placehol
 }
 
 export function NuevoSocio({ onCrear, onCancelar }) {
-  const [v, setV] = useState({ nombre: '', tipo: 'distribuidor' });
+  const [v, setV] = useState({ nombre: '', tipo: 'distribuidor', modalidad: 'soporte' });
   const crear = () => v.nombre.trim() && onCrear(v);
   return (
     <div className="card adjudicar">
@@ -27,18 +28,23 @@ export function NuevoSocio({ onCrear, onCancelar }) {
         <div className="seg">
           {TIPOS.map(([k, n]) => <button key={k} className={v.tipo === k ? 'on' : ''} onClick={() => setV({ ...v, tipo: k })}>{n}</button>)}
         </div>
+        <div className="seg">
+          {MODALIDADES.map(([k, n]) => <button key={k} className={v.modalidad === k ? 'on' : ''} onClick={() => setV({ ...v, modalidad: k })}>{n}</button>)}
+        </div>
         <button className="btn pri" onClick={crear} disabled={!v.nombre.trim()}>Crear</button>
         <button className="btn ghost" onClick={onCancelar}>Cancelar</button>
       </div>
       <div className="kpi-foot">
-        {v.tipo === 'distribuidor' ? 'Distribuidor de TPV: instala, cobra la instalación y lleva todo el soporte → 30 % de la cuota.' : 'Consultora: lleva todo el soporte de sus clientes → 20 % de la cuota.'}
-        {' '}Con solo venta, 100 € por alta. Lo puedes cambiar después en su trato.
+        {v.modalidad === 'venta'
+          ? 'Venta: trae el cliente y cobra 100 € por alta; Lymon instala y da el soporte.'
+          : `Instalación + soporte: instala, cobra la instalación y atiende al cliente → ${v.tipo === 'distribuidor' ? 30 : 20} % de la cuota.`}
+        {' '}Lo puedes cambiar después en su trato.
       </div>
     </div>
   );
 }
 
-// El trato con cada distribuidor o consultora: lo que cobra por alta y por llevar el soporte, y la carencia.
+// El trato con cada distribuidor o consultora: venta (€ por alta) o instalación + soporte (% de la cuota).
 // contar(id) = cuántos clientes tiene cada uno
 export function Tratos({ socios, contar, onGuardar }) {
   const [todos, setTodos] = useState(false);
@@ -49,7 +55,7 @@ export function Tratos({ socios, contar, onGuardar }) {
       <p className="muted" style={{ margin: '4px 0 0' }}>Lo acordado con cada uno. Vale para todos sus clientes, salvo los que tengan un % especial en Clientes. Se guarda al salir de cada campo.</p>
       <div className="tbl-wrap" style={{ marginTop: 12 }}>
         <table>
-          <thead><tr><th>Socio</th><th className="n">Clientes</th><th>Tipo</th><th>Instalación + soporte</th><th>Solo venta</th><th>Carencia</th><th>Notas del trato</th><th>Activo</th></tr></thead>
+          <thead><tr><th>Socio</th><th className="n">Clientes</th><th>Tipo</th><th>Modalidad</th><th>Cobra</th><th>Notas del trato</th><th>Activo</th></tr></thead>
           <tbody>
             {lista.map((s) => (
               <tr key={s.id} style={{ opacity: s.activo ? 1 : 0.55 }}>
@@ -61,12 +67,17 @@ export function Tratos({ socios, contar, onGuardar }) {
                   </select>
                 </td>
                 <td>
-                  {s.modelo === 'escala'
-                    ? <span>escala por locales <button className="btn sm ghost" onClick={() => onGuardar(s, { modelo: 'fijo' })}>pasar a % fijo</button></span>
-                    : <span className="campo"><Editable valor={s.pct} ancho={56} tipo="number" onGuardar={(v) => v !== '' && onGuardar(s, { pct: Number(v) })} /><span className="muted">% de la cuota</span></span>}
+                  <select value={s.modalidad === 'venta' ? 'venta' : 'soporte'} onChange={(e) => onGuardar(s, { modalidad: e.target.value })}>
+                    {MODALIDADES.map(([k, n]) => <option key={k} value={k}>{n}</option>)}
+                  </select>
                 </td>
-                <td><span className="campo"><Editable valor={s.alta} ancho={64} tipo="number" onGuardar={(v) => v !== '' && onGuardar(s, { alta: Number(v) })} /><span className="muted">€ por alta</span></span></td>
-                <td><span className="campo"><Editable valor={s.carencia} ancho={48} tipo="number" onGuardar={(v) => onGuardar(s, { carencia: Number(v) || 0 })} /><span className="muted">meses</span></span></td>
+                <td>
+                  {s.modalidad === 'venta'
+                    ? <span className="campo"><Editable valor={s.alta} ancho={64} tipo="number" onGuardar={(v) => v !== '' && onGuardar(s, { alta: Number(v) })} /><span className="muted">€ por alta</span></span>
+                    : s.modelo === 'escala'
+                      ? <span>escala por locales <button className="btn sm ghost" onClick={() => onGuardar(s, { modelo: 'fijo' })}>pasar a % fijo</button></span>
+                      : <span className="campo"><Editable valor={s.pct} ancho={56} tipo="number" onGuardar={(v) => v !== '' && onGuardar(s, { pct: Number(v) })} /><span className="muted">% de la cuota</span></span>}
+                </td>
                 <td><Editable valor={s.notas || ''} ancho={220} placeholder="p. ej. firmado el 7/7/2026…" onGuardar={(notas) => onGuardar(s, { notas })} /></td>
                 <td><input type="checkbox" checked={s.activo} onChange={(e) => onGuardar(s, { activo: e.target.checked })} /></td>
               </tr>
