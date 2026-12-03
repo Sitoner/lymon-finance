@@ -11,6 +11,8 @@ import { q, one, run } from './db.js';
 import { claveCliente, nombreLocal, mesDe, sumarMeses, rangoMeses } from './metrics.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
+// Dos modalidades: solo venta → 100 € por alta; instalación + soporte → solo su % (nunca los 100 €)
+const cobraAlta = (a) => !!a.cobra_alta && a.soporte !== 'socio';
 export const PARTIDAS = {
   ventas: { nombre: 'Ventas', categoria: 'Marketing › Comisión distribuidor/consultoría' },
   soporte: { nombre: 'Soporte', categoria: 'Producción › Soporte' },
@@ -131,14 +133,14 @@ export async function liquidacion(trimestre) {
     const inicioCuenta = primeros[0] || null;
     const desde = inicioCuenta ? sumarMeses(inicioCuenta, socio.carencia || 0) : null;
     // 100 € por alta si el mes de alta cae en el trimestre. Una cuenta con varias sociedades (SAO) cuenta como una sola alta.
-    if (grupo[0].cuenta && socio.alta && grupo.some((a) => a.cobra_alta) && inicioCuenta && mesesT.includes(inicioCuenta)) {
+    if (grupo[0].cuenta && socio.alta && grupo.some(cobraAlta) && inicioCuenta && mesesT.includes(inicioCuenta)) {
       r.ventas += socio.alta;
       r.altas.push({ cliente: grupo[0].cuenta, mes: inicioCuenta });
     }
     for (const a of grupo) {
       const cli = clientes.get(a.clave);
       const alta = a.inicio || cli?.primerMes || null;
-      if (!a.cuenta && socio.alta && a.cobra_alta && alta && mesesT.includes(alta)) {
+      if (!a.cuenta && socio.alta && cobraAlta(a) && alta && mesesT.includes(alta)) {
         r.ventas += socio.alta;
         r.altas.push({ cliente: a.cliente, mes: alta });
       }
@@ -215,7 +217,7 @@ export async function guardarAsignacion(clave, d) {
   await run(`INSERT INTO asignaciones (clave, cliente, socio_id, soporte, pct, cuenta, inicio, cobra_alta) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (clave) DO UPDATE SET cliente = excluded.cliente, socio_id = excluded.socio_id, soporte = excluded.soporte, pct = excluded.pct,
       cuenta = excluded.cuenta, inicio = excluded.inicio, cobra_alta = excluded.cobra_alta`,
-  [clave, String(d.cliente || clave).trim(), socioId, soporte, pct, d.cuenta ? String(d.cuenta).trim() : null, inicio, d.cobra_alta !== false]);
+  [clave, String(d.cliente || clave).trim(), socioId, soporte, pct, d.cuenta ? String(d.cuenta).trim() : null, inicio, !!socioId && soporte !== 'socio']);
 }
 
 export async function guardarSocio(id, d) {
