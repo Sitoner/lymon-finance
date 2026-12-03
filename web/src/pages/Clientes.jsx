@@ -25,16 +25,21 @@ export default function Clientes({ avisar, recargar, anio }) {
 
   useEffect(() => { api.get('/api/clientes').then(setD).catch((e) => avisar(e.message, true)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const guardar = async (cli, cambios) => {
-    const v = { ...cli, ...cambios };
-    // Solo trae el cliente → 100 € por el alta y el soporte es de Lymon.
-    // Lleva el soporte (instala, cobra y atiende) → su % recurrente, sin los 100 €.
-    const soporte = v.socio_id ? v.soporte : 'lymon';
+  // Guarda el canal de un cliente o de una cuenta entera (todas sus sociedades)
+  const guardar = async (fila, cambios) => {
     try {
-      setD(await api.put(`/api/clientes/${encodeURIComponent(cli.clave)}`, {
-        cliente: cli.cliente, socio_id: v.socio_id || null, soporte, pct: soporte === 'socio' ? v.pct : null,
-        cuenta: v.cuenta, inicio: cli.inicio, cobra_alta: !!v.socio_id && soporte !== 'socio',
-      }));
+      let r;
+      for (const cli of fila.sociedades || [fila]) {
+        const v = { ...cli, ...cambios };
+        // Solo trae el cliente → 100 € por el alta y el soporte es de Lymon.
+        // Lleva el soporte (instala, cobra y atiende) → su % recurrente, sin los 100 €.
+        const soporte = v.socio_id ? v.soporte : 'lymon';
+        r = await api.put(`/api/clientes/${encodeURIComponent(cli.clave)}`, {
+          cliente: cli.cliente, socio_id: v.socio_id || null, soporte, pct: soporte === 'socio' ? v.pct : null,
+          cuenta: v.cuenta ? String(v.cuenta).trim() : null, inicio: cli.inicio, cobra_alta: !!v.socio_id && soporte !== 'socio',
+        });
+      }
+      setD(r);
       recargar();
     } catch (e) { avisar(e.message, true); }
   };
@@ -44,8 +49,8 @@ export default function Clientes({ avisar, recargar, anio }) {
       const r = await api.post('/api/clientes/socios', { nombre: nuevoSocio.nombre, tipo: nuevoSocio.tipo });
       setD(r);
       avisar(`${nuevoSocio.nombre} añadido como ${nombreCanal[nuevoSocio.tipo].toLowerCase()}`);
-      const cli = nuevoSocio.para && r.clientes.find((x) => x.clave === nuevoSocio.para);
-      if (cli) await guardar(cli, { socio_id: r.nuevoSocio, soporte: 'socio' });
+      const fila = nuevoSocio.para && agrupar(r.clientes).find((x) => x.clave === nuevoSocio.para);
+      if (fila) await guardar(fila, { socio_id: r.nuevoSocio, soporte: 'socio' });
       setNuevoSocio(null);
     } catch (e) { avisar(e.message, true); }
   };
@@ -55,15 +60,16 @@ export default function Clientes({ avisar, recargar, anio }) {
   if (!d.clientes.length) return <div className="empty">Aún no hay facturas recurrentes: importa las de Beel para ver los clientes.</div>;
 
   const activos = d.clientes.filter((x) => x.activo);
+  const filas = agrupar(d.clientes);
   const ultimo = d.porMes[d.porMes.length - 1];
   const altasAnio = porMes.reduce((a, m) => a + m.altas, 0);
   const bajasAnio = porMes.reduce((a, m) => a + m.bajas, 0);
   const socios = d.socios.filter((s) => s.activo);
   const q = buscar.trim().toLowerCase();
-  const lista = d.clientes.filter((x) => (estado === 'todos' || (estado === 'activos' ? x.activo : !x.activo))
+  const lista = filas.filter((x) => (estado === 'todos' || (estado === 'activos' ? x.activo : !x.activo))
     && (!canal || x.canal === canal)
-    && (!mesElegido || x.alta === mesElegido)
-    && (!q || `${x.cliente} ${x.socio || ''} ${x.cuenta || ''}`.toLowerCase().includes(q)));
+    && (!mesElegido || (x.sociedades || [x]).some((y) => y.alta === mesElegido))
+    && (!q || `${x.cliente} ${x.socio || ''} ${(x.sociedades || []).map((y) => y.cliente).join(' ')}`.toLowerCase().includes(q)));
 
   return (
     <div className="stack">
@@ -130,13 +136,13 @@ export default function Clientes({ avisar, recargar, anio }) {
         </div>
         <div className="tbl-wrap" style={{ marginTop: 10 }}>
           <table>
-            <thead><tr><th>Cliente</th><th>Alta</th><th className="n">Locales</th><th className="n">Cuota/mes</th><th>Canal</th><th>¿Qué hace el socio?</th></tr></thead>
+            <thead><tr><th>Cliente</th><th>Alta</th><th className="n">Locales</th><th className="n">Cuota/mes</th><th>Canal</th><th>¿Qué hace el socio?</th><th title="Marca con varias sociedades (p. ej. SAO): pon el mismo nombre en todas y salen juntas">Cuenta</th></tr></thead>
             <tbody>
               {lista.map((x) => (
                 <FilaCliente key={x.clave} x={x} socios={socios} onGuardar={(cambios) => guardar(x, cambios)}
                   onNuevoSocio={() => setNuevoSocio({ nombre: '', tipo: 'distribuidor', para: x.clave })} />
               ))}
-              {!lista.length && <tr><td colSpan={6} className="empty">Ningún cliente con estos filtros.</td></tr>}
+              {!lista.length && <tr><td colSpan={7} className="empty">Ningún cliente con estos filtros.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -159,7 +165,11 @@ function FilaCliente({ x, socios, onGuardar, onNuevoSocio }) {
     <tr style={{ opacity: x.activo ? 1 : 0.6 }}>
       <td>
         <b style={{ fontWeight: 550 }}>{x.cliente}</b>
-        {x.cuenta && <span className="muted"> · {x.cuenta}</span>}
+        {x.sociedades && (
+          <div className="muted" style={{ fontSize: 12 }}>
+            {x.sociedades.map((y) => `${y.cliente}${y.activo ? '' : ` (baja ${fMes(y.baja).toLowerCase()})`}`).join(' · ')}
+          </div>
+        )}
         {!x.activo && <div className="muted" style={{ fontSize: 12 }}>baja en {nombreMes(x.baja).toLowerCase()}</div>}
       </td>
       <td style={{ whiteSpace: 'nowrap' }}>{fMes(x.alta)} {x.alta?.slice(0, 4)}</td>
@@ -185,6 +195,7 @@ function FilaCliente({ x, socios, onGuardar, onNuevoSocio }) {
           </select>
         ) : <span className="muted">—</span>}
       </td>
+      <td><Cuenta valor={x.cuenta || ''} onGuardar={(cuenta) => onGuardar({ cuenta })} /></td>
     </tr>
   );
 }
@@ -225,5 +236,38 @@ function TipAltas({ active, payload, label, c }) {
       <div className="tip-r"><span>Activos a fin de mes</span><span>{d.activos}</span></div>
       {d.clientesAlta.length > 0 && <div className="muted" style={{ marginTop: 4, maxWidth: 260 }}>{d.clientesAlta.join(', ')}</div>}
     </div>
+  );
+}
+
+// Junta en una fila las sociedades de una misma cuenta (p. ej. las de SAO): locales y cuota suman, alta la primera
+function agrupar(clientes) {
+  const out = [], cuentas = new Map();
+  for (const c of clientes) {
+    if (!c.cuenta) { out.push(c); continue; }
+    const k = c.cuenta.trim().toLowerCase();
+    if (!cuentas.has(k)) { const g = { ...c, clave: `cuenta:${k}`, cliente: c.cuenta, sociedades: [] }; cuentas.set(k, g); out.push(g); }
+    cuentas.get(k).sociedades.push(c);
+  }
+  for (const g of cuentas.values()) {
+    const s = g.sociedades, act = s.filter((c) => c.activo);
+    if (s.length === 1) { Object.assign(g, { ...s[0], sociedades: undefined }); continue; }
+    Object.assign(g, {
+      activo: act.length > 0,
+      alta: s.map((c) => c.alta).filter(Boolean).sort()[0] || null,
+      baja: act.length ? null : s.map((c) => c.baja).sort().pop(),
+      locales: act.reduce((a, c) => a + c.locales, 0),
+      cuota: Math.round(act.reduce((a, c) => a + c.cuota, 0) * 100) / 100,
+    });
+  }
+  return out;
+}
+
+function Cuenta({ valor, onGuardar }) {
+  const [v, setV] = useState(valor);
+  useEffect(() => setV(valor), [valor]);
+  const fin = () => { if (v.trim() !== valor) onGuardar(v.trim()); };
+  return (
+    <input type="text" value={v} placeholder="—" style={{ width: 120 }} title="Marca con varias sociedades: pon el mismo nombre en todas"
+      onChange={(e) => setV(e.target.value)} onBlur={fin} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
   );
 }
