@@ -287,6 +287,12 @@ function Partidas({ partidas, tipos, onChange, onCerrar }) {
   const texto = (t) => `${t.nombre || ''} ${t.categoria || ''}`.toLowerCase();
   const lista = tipos.filter((t) => t.clave && (!q || texto(t).includes(q)));
   const info = (p) => tipos.find((t) => t.clave === p.clave);
+  // Socios: se añaden con el mismo formato que los que ya cobran honorarios (Andrés, José Aguilar…),
+  // con el importe que cobran ellos ahora
+  const esSocio = (p) => p.socio || /honorarios socios/i.test(info(p)?.categoria || '');
+  const catSocios = tipos.find((t) => /honorarios socios/i.test(t.categoria || ''))?.categoria || 'Personal › Honorarios socios (factura)';
+  const importeSocio = Math.max(0, ...partidas.filter(esSocio).map((p) => Number(p.importe) || 0)) || 2850;
+  const anadirSocio = () => onChange([...partidas, { id: Date.now().toString(36), socio: true, nombre: '', importe: importeSocio }]);
 
   return (
     <div className="card">
@@ -332,8 +338,10 @@ function Partidas({ partidas, tipos, onChange, onCerrar }) {
           <div style={{ flex: 1, minWidth: 0 }}>
             {p.clave
               ? <div style={{ fontWeight: 550, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.nombre}</div>
-              : <input type="text" value={p.nombre} placeholder="Concepto (p. ej. nueva contratación)" style={{ width: '100%' }} onChange={(e) => actualizar(p.id, { nombre: e.target.value })} />}
-            {info(p) && <div className="muted" style={{ fontSize: 12 }}>último pago {fEur(info(p).importe)} el {fFecha(info(p).ultimoPago)}</div>}
+              : <input type="text" value={p.nombre} placeholder={p.socio ? 'Nombre del socio' : 'Concepto (p. ej. nueva contratación)'} style={{ width: '100%', fontWeight: p.socio ? 550 : undefined }}
+                  autoFocus={p.socio && !p.nombre} onChange={(e) => actualizar(p.id, { nombre: e.target.value })} />}
+            {info(p) && <div className="muted" style={{ fontSize: 12 }}>{esSocio(p) ? `${info(p).categoria} · ` : ''}último pago {fEur(info(p).importe)} el {fFecha(info(p).ultimoPago)}</div>}
+            {p.socio && <div className="muted" style={{ fontSize: 12 }}>{catSocios} · socio nuevo, aún sin pagos</div>}
           </div>
           <input type="number" step="10" value={p.importe} style={{ width: 110, textAlign: 'right' }} onChange={(e) => actualizar(p.id, { importe: Number(e.target.value) || 0 })} />
           <span className="muted">€/mes</span>
@@ -341,6 +349,7 @@ function Partidas({ partidas, tipos, onChange, onCerrar }) {
         </div>
       ))}
       <div className="row" style={{ marginTop: 8 }}>
+        <button className="btn sm" onClick={anadirSocio}>+ Añadir socio</button>
         <button className="btn sm" onClick={() => onChange([...partidas, { id: Date.now().toString(36), nombre: '', importe: 0 }])}>+ Otro gasto (que no esté en la lista)</button>
       </div>
       {partidas.length > 0 && (
