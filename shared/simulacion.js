@@ -60,6 +60,11 @@ export function simular(s, base) {
     const b = Number(g.coste) || 0;
     return { base: t.base + b, iva: t.iva + (b * (Number(g.iva) || 0)) / 100, irpf: t.irpf + (b * (Number(g.irpf) || 0)) / 100 };
   }, { base: 0, iva: 0, irpf: 0 });
+  // La parte de Personal (nóminas de empleados, Seguridad Social…), para enseñarla junto a los socios
+  const fijoPersonal = (partidasGasto || []).filter((g) => g.grupo === 'Personal').reduce((t, g) => {
+    const b = Number(g.coste) || 0;
+    return { base: t.base + b, iva: t.iva + (b * (Number(g.iva) || 0)) / 100 };
+  }, { base: 0, iva: 0 });
   const filas = [];
   const ivaMes = { ...(base.ivaMesesReales || {}) };
   let compensar = base.compensarIva || 0;
@@ -111,7 +116,8 @@ export function simular(s, base) {
       ret: g.irpf + deSocios('retencion'),
     };
     // Margen sin IVA: lo que de verdad gana la empresa ese mes (el IVA solo pasa por la caja)
-    const margen = (cuotas + puestas + ingresoExtra) / (1 + ivaVentas / 100) - g.base - deSocios('costeReal');
+    // (los ajustes de ingreso ya van sin IVA)
+    const margen = (cuotas + puestas) / (1 + ivaVentas / 100) + ingresoExtra - g.base - deSocios('costeReal');
     let hacienda = Number(base.pagosPendientes?.[mes] || 0);
     if ([1, 4, 7, 10].includes(Number(mes.slice(5, 7)))) {
       const trimestre = [-3, -2, -1].map((d) => ivaMes[sumarMeses(mes, d)]).filter(Boolean);
@@ -137,7 +143,17 @@ export function simular(s, base) {
     caja += resultado - hacienda;
     const bajas = Math.min(pagando, Number(s.bajasMes) || 0);
     filas.push({ mes, restaurantesInicio: pagando, vendidos, nuevos, bajas, cuotas, puestas, ingresoExtra, gastoExtra, ingresos, gastos, generales, costeGenerales: g.base,
-      socios: deSocios('banco'), costeSocios: deSocios('costeReal'), margen, resultado, hacienda, sociedades, caja, ajustes: activos.map((a) => a.concepto) });
+      socios: deSocios('banco'), costeSocios: deSocios('costeReal'), margen,
+      // Cuenta del mes separando lo que es sin IVA del IVA, que solo pasa por la caja camino de Hacienda
+      cuenta: {
+        recurrente: { base: pagando * ticket, iva: (pagando * ticket * ivaVentas) / 100 },
+        puestas: { base: vendidos * (Number(s.precioPuestaMarcha) || 0), iva: (vendidos * (Number(s.precioPuestaMarcha) || 0) * ivaVentas) / 100 },
+        ingresoExtra,
+        gastos: { base: g.base - fijoPersonal.base, iva: g.iva - fijoPersonal.iva },
+        personal: { base: fijoPersonal.base + deSocios('costeReal'), iva: fijoPersonal.iva + deSocios('iva') },
+        ivaNeto: ivaMes[mes].rep - ivaMes[mes].sop,
+        retenciones: ivaMes[mes].ret,
+      }, resultado, hacienda, sociedades, caja, ajustes: activos.map((a) => a.concepto) });
     restaurantes = pagando - bajas;
   }
 
