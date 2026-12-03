@@ -5,7 +5,7 @@ import { cashflow, ingresos, prevision, impuestos } from './metrics.js';
 import { parsearRevolut, guardarRevolut, parsearBeel, guardarBeel, patron } from './importers.js';
 import { emailPermitido } from './sesion.js';
 import { presupuesto, guardarIngresos, usarPlantilla, crearPartida, editarPartida, borrarPartida } from './presupuesto.js';
-import { listarSocios, liquidacion, pendientes as sociosPendientes, asignaciones, guardarAsignacion, guardarSocio, trimestreDe, clientes } from './socios.js';
+import { listarSocios, liquidacion, pendientes as sociosPendientes, asignaciones, guardarAsignacion, guardarSocio, trimestreDe, clientes, evolucionSocios } from './socios.js';
 
 class Fallo extends Error {
   constructor(mensaje, code = 400) { super(mensaje); this.code = code; }
@@ -220,8 +220,8 @@ const trimestreValido = (t) => {
   return t;
 };
 const panelSocios = async (t) => {
-  const [socios, liq, pend, asig] = await Promise.all([listarSocios(), liquidacion(trimestreValido(t)), sociosPendientes(), asignaciones()]);
-  return { socios, liquidacion: liq, pendientes: pend, asignaciones: asig };
+  const [socios, liq, pend, asig, evo] = await Promise.all([listarSocios(), liquidacion(trimestreValido(t)), sociosPendientes(), asignaciones(), evolucionSocios()]);
+  return { socios, liquidacion: liq, pendientes: pend, asignaciones: asig, evolucion: evo };
 };
 ruta('GET', '/socios', ({ query }) => panelSocios(query.t));
 

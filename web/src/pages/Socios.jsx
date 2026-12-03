@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { Stat } from '../ui.jsx';
+import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, LabelList } from 'recharts';
+import { Stat, Leyenda, useColores } from '../ui.jsx';
 import { fEur, fEur2, fMes, fMesLargo, fNum, mesActual } from '../format.js';
 import { Tratos, NuevoSocio } from './tratos.jsx';
 
@@ -14,7 +15,7 @@ const moverTrimestre = (t, n) => {
 };
 const nombreT = (t) => `${t.slice(5)} ${t.slice(0, 4)}`;
 
-export default function Socios({ avisar, recargar }) {
+export default function Socios({ avisar, recargar, anio }) {
   const [t, setT] = useState(() => trimestreDe(mesActual()));
   const [d, setD] = useState(null);
   const [verAnteriores, setVerAnteriores] = useState(false);
@@ -102,6 +103,8 @@ export default function Socios({ avisar, recargar }) {
           {verAnteriores && <div style={{ marginTop: 12 }}><TablaAdjudicar filas={anteriores} socios={activos} guardar={guardar} /></div>}
         </div>
       )}
+
+      <Evolucion filas={(d.evolucion || []).filter((f) => !anio || f.mes.startsWith(String(anio)))} />
 
       <Tratos socios={socios} contar={(id) => d.asignaciones.filter((a) => a.socio_id === id).length}
         onGuardar={(so, cambios) => guardar('patch', `/socios/${so.id}`, cambios)} />
@@ -248,6 +251,69 @@ function Asignados({ asig, socios, guardar }) {
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+// Visión general del canal: cuántos socios generan, qué peso tiene ya el canal y cuánto cuesta
+function Evolucion({ filas }) {
+  const c = useColores();
+  if (!filas.length) return null;
+  const ult = filas[filas.length - 1], pri = filas[0];
+  const nuevos = filas.reduce((a, f) => a + f.nuevos, 0);
+  const porSocio = ult.activos ? ult.clientesSocios / ult.activos : 0;
+  const costePct = ult.mrrSocios ? (ult.coste / ult.mrrSocios) * 100 : 0;
+  const cambio = (a, b, suf = '') => { const d = Math.round((a - b) * 10) / 10; return `${d >= 0 ? '+' : ''}${fNum(d)}${suf} desde ${fMes(pri.mes).toLowerCase()}`; };
+  return (
+    <div className="card">
+      <div className="chart-title">
+        <h2 style={{ margin: 0 }}>Visión general del canal</h2>
+        <Leyenda items={[{ label: 'Socios con clientes pagando', color: c['series-2'] }, { label: '% de la facturación recurrente que llega por socios', color: c['series-1'] }]} />
+      </div>
+      <div className="grid g-4" style={{ margin: '8px 0 6px' }}>
+        <Stat label="Socios que generan" value={fNum(ult.activos)}>
+          <span>{ult.distribuidores} distribuidores · {ult.consultoras} consultoras · {nuevos} nuevos en el periodo</span>
+        </Stat>
+        <Stat label="Peso del canal" value={`${fNum(ult.pctMrr)} %`} tono={ult.pctMrr >= pri.pctMrr ? 'pos' : 'neg'}>
+          <span>de la facturación recurrente ({fEur(ult.mrrSocios)} de {fEur(ult.mrrTotal)}/mes) · {cambio(ult.pctMrr, pri.pctMrr, ' pts')}</span>
+        </Stat>
+        <Stat label="Clientes por socio" value={fNum(Math.round(porSocio * 10) / 10)}>
+          <span>{fNum(ult.clientesSocios)} de {fNum(ult.clientesTotal)} clientes llegan por socios ({fNum(ult.pctClientes)} %)</span>
+        </Stat>
+        <Stat label="Coste del canal" value={`${fEur(ult.coste)}/mes`}>
+          <span>{fNum(Math.round(costePct * 10) / 10)} % de lo que facturan sus clientes · sin IVA, solo instalación + soporte</span>
+        </Stat>
+      </div>
+      <ResponsiveContainer width="100%" height={270}>
+        <ComposedChart data={filas} margin={{ top: 24, right: 0, left: -18, bottom: 0 }} barCategoryGap="30%">
+          <CartesianGrid vertical={false} stroke={c.grid} />
+          <XAxis dataKey="mes" tickFormatter={(m) => `${fMes(m)}${m.endsWith('-01') ? ` ${m.slice(2, 4)}` : ''}`} tick={{ fill: c['text-2'], fontSize: 12 }} axisLine={{ stroke: c.border }} tickLine={false} />
+          <YAxis yAxisId="n" allowDecimals={false} tick={{ fill: c['text-3'], fontSize: 12 }} axisLine={false} tickLine={false} />
+          <YAxis yAxisId="p" orientation="right" domain={[0, 100]} tickFormatter={(v) => `${v} %`} tick={{ fill: c['text-3'], fontSize: 12 }} axisLine={false} tickLine={false} width={44} />
+          <Tooltip cursor={{ fill: c.grid, opacity: 0.5 }} content={<TipCanal />} />
+          <Bar yAxisId="n" dataKey="activos" fill={c['series-2']} radius={[5, 5, 0, 0]} isAnimationActive={false}>
+            <LabelList dataKey="activos" position="top" style={{ fill: c['text-2'], fontSize: 14, fontWeight: 700 }} />
+          </Bar>
+          <Line yAxisId="p" dataKey="pctMrr" stroke={c['series-1']} strokeWidth={2.5} dot={{ r: 3, strokeWidth: 0, fill: c['series-1'] }} isAnimationActive={false} />
+        </ComposedChart>
+      </ResponsiveContainer>
+      <div className="kpi-foot">Barras: socios con al menos un cliente pagando ese mes. Línea: qué parte de la facturación recurrente llega por socios (eje de la derecha). Si la línea sube, el canal indirecto va ganando peso.</div>
+    </div>
+  );
+}
+
+function TipCanal({ active, payload, label }) {
+  if (!active || !payload?.length) return null;
+  const d = payload[0].payload;
+  return (
+    <div className="tip">
+      <div className="tip-t">{fMesLargo(label)} {label.slice(0, 4)}</div>
+      <div className="tip-r" style={{ fontWeight: 650 }}><span>Socios que generan</span><span>{d.activos}</span></div>
+      <div className="tip-r"><span>distribuidores / consultoras</span><span>{d.distribuidores} / {d.consultoras}</span></div>
+      <div className="tip-r"><span>Clientes por socios</span><span>{d.clientesSocios} de {d.clientesTotal} ({fNum(d.pctClientes)} %)</span></div>
+      <div className="tip-r"><span>Facturación por socios</span><span>{fEur(d.mrrSocios)} ({fNum(d.pctMrr)} %)</span></div>
+      <div className="tip-r"><span>Coste del canal</span><span>{fEur(d.coste)}</span></div>
+      {d.nuevos > 0 && <div className="muted" style={{ marginTop: 4, maxWidth: 260 }}>Se estrenan: {d.nombresNuevos.join(', ')}</div>}
     </div>
   );
 }

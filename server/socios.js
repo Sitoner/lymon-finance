@@ -281,3 +281,36 @@ export async function clientes() {
   });
   return { meses, ultimoMes, clientes: lista, porMes, socios };
 }
+
+// Visión general del canal, mes a mes: cuántos socios generan (tienen algún cliente pagando), cuántos se estrenan,
+// qué parte de los clientes y de la facturación recurrente llega por socios, y cuánto cuesta el canal (su % de soporte).
+export async function evolucionSocios() {
+  const socios = await listarSocios();
+  const porId = new Map(socios.map((s) => [s.id, s]));
+  const asign = new Map((await q('SELECT clave, socio_id, soporte, pct FROM asignaciones WHERE socio_id IS NOT NULL')).map((a) => [a.clave, a]));
+  const { meses, clientes } = await cuotasPorCliente();
+  const vistos = new Set();
+  return meses.map((m, i) => {
+    let clientesTotal = 0, mrrTotal = 0, clientesSocios = 0, mrrSocios = 0, coste = 0;
+    const conClientes = new Set();
+    for (const c of clientes.values()) {
+      const cuota = c.cuotas[i] || 0;
+      if (cuota <= 0.005) continue;
+      clientesTotal++; mrrTotal += cuota;
+      const a = asign.get(c.clave), s = a && porId.get(a.socio_id);
+      if (!s) continue;
+      clientesSocios++; mrrSocios += cuota; conClientes.add(s.id);
+      if (a.soporte === 'socio') coste += (cuota * (a.pct ?? pctSocio(s, 1))) / 100;
+    }
+    const nuevos = [...conClientes].filter((id) => !vistos.has(id));
+    nuevos.forEach((id) => vistos.add(id));
+    const tipo = (t) => [...conClientes].filter((id) => porId.get(id)?.tipo === t).length;
+    return {
+      mes: m, activos: conClientes.size, distribuidores: tipo('distribuidor'), consultoras: tipo('consultora'),
+      nuevos: nuevos.length, nombresNuevos: nuevos.map((id) => porId.get(id)?.nombre || '?'),
+      clientesTotal, clientesSocios, mrrTotal: r2(mrrTotal), mrrSocios: r2(mrrSocios), coste: r2(coste),
+      pctClientes: clientesTotal ? Math.round((clientesSocios / clientesTotal) * 1000) / 10 : 0,
+      pctMrr: mrrTotal ? Math.round((mrrSocios / mrrTotal) * 1000) / 10 : 0,
+    };
+  });
+}
